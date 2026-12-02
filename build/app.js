@@ -1075,6 +1075,32 @@ function selDim(dim,key,ctrl){
     Object.values(sets).forEach(x=>x.clear()); if(!sole) s.add(key); }
   renderMeta();
 }
+/* ---- Funil do quiz: soma das conversões "FSC | …" (meta[].qz) no escopo filtrado ---- */
+function renderQuiz(fL,fM){
+  const labels=B.quiz_steps||[], el=document.getElementById('tQuiz'), hint=document.getElementById('qzHint');
+  if(!el) return;
+  const tot=labels.map(()=>0); let pv=0;
+  fM.forEach(m=>{ pv+=m.pv||0; (m.qz||[]).forEach((v,i)=>{ tot[i]+=v||0; }); });
+  const leadsPagos=fL.filter(l=>l.src==='meta').length;
+  if(!B.quiz_cols){ hint.textContent='As colunas "FSC | …" ainda não estão na Página 1.'; el.innerHTML=''; return; }
+  if(!tot.some(v=>v>0)){ hint.textContent='Sem eventos do quiz no período/filtro (as conversões contam a partir de 02/12/2026).'; el.innerHTML='<tbody><tr><td class="dim" style="text-align:center;color:var(--muted)">Ainda sem dados</td></tr></tbody>'; return; }
+  // linhas: contexto (Page Views) + etapas; "Lead (e-mail)" entra depois de ViewGate
+  const rows=[{l:'Page Views (LPV do Meta)',v:pv,ctx:true}];
+  labels.forEach((l,i)=>{ rows.push({l,v:tot[i]}); if(/e-mail/i.test(l)) rows.push({l:'Lead (e-mail informado)',v:leadsPagos,src:'planilha'}); });
+  const start=tot[0]||0, max=Math.max(...rows.map(r=>r.v),1);
+  let worst=-1, worstRate=-1;
+  rows.forEach((r,i)=>{ if(i<2) return; const prev=rows[i-1].v; r.out=prev>0?Math.max(prev-r.v,0):null; r.outRate=prev>0?Math.max(1-r.v/prev,0):null;
+    if(r.outRate!=null&&prev>=1&&r.outRate>worstRate){ worstRate=r.outRate; worst=i; } });
+  if(rows[1]) { const prev=rows[0].v; rows[1].out=prev>0?Math.max(prev-rows[1].v,0):null; rows[1].outRate=prev>0?Math.max(1-rows[1].v/prev,0):null; }
+  hint.textContent=`${intf(start)} começaram · ${intf(tot[labels.length-3]||0)} terminaram o quiz (${pct(start?(tot[labels.length-3]||0)/start:null)}) · ${intf(leadsPagos)} leads de anúncio`;
+  el.innerHTML='<thead><tr><th class="dim">Etapa</th><th>Pessoas</th><th>% do início</th><th>Continuou</th><th>Saíram</th><th>% saída</th></tr></thead><tbody>'+
+    rows.map((r,i)=>`<tr class="${r.ctx?'qz-ctx':''} ${i===worst?'qz-worst':''}"><td class="dim">${r.l}</td>`+
+      `<td class="qz-bar"><div class="qz-track"><div class="qz-fill" style="width:${(r.v/max*100).toFixed(1)}%"></div><span class="qz-num">${intf(r.v)}</span></div></td>`+
+      `<td>${r.ctx||!start?'-':pct(r.v/start)}</td>`+
+      `<td>${r.outRate==null?'-':pct(1-r.outRate)}</td>`+
+      `<td>${r.out==null?'-':intf(r.out)}</td>`+
+      `<td class="qz-out">${r.outRate==null?'-':pct(r.outRate)}</td></tr>`).join('')+'</tbody>';
+}
 function renderMeta(){
   const F=metaScope(null), fL=F.fL, fM=F.fM, fS=F.fS;   // KPIs, funil, graficos e tabela diaria
   const t=totals(fL,fM,fS), dv=derive(t), g=dv.gasto;
@@ -1094,6 +1120,7 @@ function renderMeta(){
 
   comboChart('mCombo', daily(fL,fM,fS));
   renderIndicadores(fL,fM,fS);
+  renderQuiz(fL,fM);
   // Mar02: barras de MQLs por anúncio (não leads)
   const leadByAd={}; fL.forEach(l=>{ if(!isNoAttrib(l.ad)) leadByAd[l.ad]=(leadByAd[l.ad]||0)+1; });
   hbar('mMqlAd', Object.entries(leadByAd).map(([label,leads])=>({label,leads})), x=>x.leads, ()=>cvar('--chart-leads'), 10, 'Leads');

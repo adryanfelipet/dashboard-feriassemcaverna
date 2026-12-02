@@ -47,6 +47,26 @@ TAB_LEADS_QUIZ = "Leads Quiz"   # gravada pelo Apps Script do quiz (SETUP-LEADS-
 LEADS_SPREADSHEET_ID = "1CDnvc-LURRamd4mpzdyFX4HgnLgIzvSrOZpDTVDI_qo"
 TAB_LEADS = "Leads do quiz"
 GID_LEADS = "1441923810"    # fallback se a aba não for achada pelo nome
+# E-mails de TESTE: nunca contam como lead (comparação sem caixa/espaços).
+EXCLUDED_EMAILS = {"oi.@gmail.com"}
+
+# Etapas do quiz = conversões personalizadas "FSC | <evento>" puxadas pelo Adveronix
+# na Página 1 (ordem do funil). Coluna achada pelo final do nome (ex.: "FSC | QuizStep_3").
+QUIZ_STEPS = [
+    ("QuizStart", "Começou o quiz"),
+    ("QuizStep_1", "1 · Seu nome"),
+    ("QuizStep_2", "2 · Filho ou filha"),
+    ("QuizStep_3", "3 · Nome do filho(a)"),
+    ("QuizStep_4", "4 · Idade"),
+    ("QuizStep_5", "5 · Plano das férias"),
+    ("QuizStep_6", "6 · Como foi o dia (sintoma)"),
+    ("QuizStep_7", "7 · Quando conta algo (gatilho)"),
+    ("QuizStep_8", "8 · Medo"),
+    ("QuizStep_9", "9 · Compromisso"),
+    ("QuizComplete", "Terminou o quiz"),
+    ("ViewGate", "Viu o pedido de e-mail"),
+    ("ViewOffer", "Viu a oferta"),
+]
 EXPORT_URL = "https://docs.google.com/spreadsheets/d/{sid}/export?format=csv&gid={gid}"
 
 # Identificação do cliente/conta (usada só em textos/relatórios — não afeta o cruzamento de dados).
@@ -382,6 +402,8 @@ def build_quiz_leads(rows, id_names=None, only_utm=False):
             sem_utm += 1
             continue
         email = norm(cell(row, idx["email"]))
+        if email in EXCLUDED_EMAILS:   # teste interno
+            continue
         if email:                      # mesmo e-mail 2x (refez o quiz) conta 1 lead
             if email in seen:
                 continue
@@ -448,6 +470,9 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
     # Anúncio (nome) -> 1 permalink do criativo. "Qualquer um correlato" ao
     # anúncio serve (o mesmo criativo pode rodar em vários dias/conjuntos);
     # guardamos o primeiro link não-vazio encontrado para cada anúncio.
+    # colunas das etapas do quiz (conversões "FSC | QuizStep_N" etc.)
+    mh_norm = [norm(h) for h in mheader]
+    quiz_cols = [next((i for i, h in enumerate(mh_norm) if h.endswith(norm(k))), None) for k, _ in QUIZ_STEPS]
     ad_links = {}
     id_names = {}   # ("camp"|"adset"|"ad", id) -> nome (p/ traduzir UTMs com ID)
     for row in meta_rows[1:]:
@@ -477,6 +502,9 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
             "ck": to_float(cell(row, midx["chk"])),
             "ml": to_float(cell(row, midx["leads"])),
         })
+        qz = [to_float(cell(row, i)) if i is not None else 0 for i in quiz_cols]
+        if any(qz):
+            meta[-1]["qz"] = qz
 
     # Leads: neste funil vêm da coluna "Leads" do Meta Ads (não há lista de
     # pessoas). Cada lead vira 1 registro em leads[] (q=0: sem critério de MQL),
@@ -507,6 +535,9 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
             "date_min": dates[0] if dates else None,
             "date_max": dates[-1] if dates else None,
             "tax_factor": TAX_FACTOR,
+            # etapas do quiz (rótulos, na ordem) + se as colunas existem na Página 1
+            "quiz_steps": [lbl for _, lbl in QUIZ_STEPS],
+            "quiz_cols": sum(1 for i in quiz_cols if i is not None),
             # config da aba Relatório (lida pelo front)
             "sample_min_spend": SAMPLE_MIN_SPEND,
             "sample_min_mqls": SAMPLE_MIN_MQLS,

@@ -418,3 +418,12 @@
   .rel-wa-copy{font-size:12px; font-weight:700; padding:5px 12px; border-radius:8px; border:1px solid var(--border); background:var(--accent-blue); color:#fff; cursor:pointer}
   .rel-wa-copy:hover{opacity:.9}
   .rel-wa-box{white-space:pre-wrap; word-break:break-word; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12.5px; line-height:1.55; margin:0; user-select:all; color:var(--ink)}
+
+  /* Funil do quiz (aba Meta Ads) */
+  table.qz-tbl td.qz-bar{min-width:180px}
+  .qz-track{position:relative; height:18px; border-radius:4px; background:var(--grid); overflow:hidden}
+  .qz-fill{position:absolute; inset:0 auto 0 0; background:var(--chart-leads); opacity:.75; border-radius:4px}
+  .qz-num{position:relative; z-index:1; padding:0 6px; line-height:18px; font-weight:600; float:right}
+  table.qz-tbl tr.qz-worst td{background:color-mix(in srgb, var(--red) 12%, transparent)}
+  table.qz-tbl tr.qz-worst td.qz-out{color:var(--red); font-weight:700}
+  table.qz-tbl tr.qz-ctx td{color:var(--muted)}

@@ -27,7 +27,10 @@ Spreadsheet ID: `1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g` ("Dashboard | Voc
 
 URL de export CSV: `https://docs.google.com/spreadsheets/d/<ID>/export?format=csv&gid=<GID>`
 Abas "Compradores" e "Leads Quiz" são achadas pelo NOME (`list_tabs()`); a do Meta segue no gid 0.
-Leads: vêm da planilha **"Leads do quiz"** (`LEADS_SPREADSHEET_ID` = `1CDnvc-LURRamd4mpzdyFX4HgnLgIzvSrOZpDTVDI_qo`, alimentada pelo banco do site) — **só linhas com UTM** entram; e-mail repetido conta 1x. `utm_source` meta/fb/ads = mídia paga; resto = orgânico. As UTMs trazem **IDs** (`utm_content` = `idCampanha--idConjunto--idAnúncio`, `utm_term` = id do conjunto): para atribuir por campanha/conjunto/anúncio, a Página 1 precisa das colunas `Campaign ID` · `Ad Set ID` · `Ad ID` (sem elas, o lead conta nos totais/CPL como "(sem campanha)" e o Actions mostra `::warning::`). Fallbacks: aba "Leads Quiz" → coluna `Leads` do Meta.
+Leads: vêm da planilha **"Leads do quiz"** (`LEADS_SPREADSHEET_ID` = `1CDnvc-LURRamd4mpzdyFX4HgnLgIzvSrOZpDTVDI_qo`, alimentada pelo banco do site) — **só linhas com UTM** entram; e-mail repetido conta 1x. `utm_source` meta/fb/ads = mídia paga; resto = orgânico. As UTMs trazem **IDs** (`utm_content` = `idCampanha--idConjunto--idAnúncio`, `utm_term` = id do conjunto): para atribuir por campanha/conjunto/anúncio, a Página 1 precisa das colunas `Campaign ID` · `Ad Set ID` · `Ad ID` (sem elas, o lead conta nos totais/CPL como "(sem campanha)" e o Actions mostra `::warning::`). Fallbacks: aba "Leads Quiz" → coluna `Leads` do Meta. E-mails de teste ficam em `EXCLUDED_EMAILS` (nunca contam).
+
+### Funil do quiz (aba Meta Ads)
+Conversões personalizadas `FSC | QuizStart`, `FSC | QuizStep_1..9`, `FSC | QuizComplete`, `FSC | ViewGate`, `FSC | ViewOffer` (pixel 1811583033464771, evento personalizado de mesmo nome) puxadas pelo Adveronix na Página 1. `QUIZ_STEPS` em `build.py` define ordem/rótulos; vão em `meta[].qz`. `renderQuiz()` em `app.js` monta a tabela Etapa · Pessoas · % do início · Continuou · Saíram · % saída (pior etapa em vermelho), com "Lead (e-mail informado)" da planilha de leads após ViewGate. Só contam a partir de 02/12/2026.
 
 ### Leads
 Vêm da coluna `Leads` da aba de Meta Ads (não há lista de pessoas). `process()`
