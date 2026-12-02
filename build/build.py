@@ -39,7 +39,9 @@ from datetime import datetime, timezone, timedelta
 
 SPREADSHEET_ID = "1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g"
 GID_META = "0"              # aba "Página 1" (Meta Ads via Adveronix)
-GID_SALES = "649461939"     # aba "Compradores"
+GID_SALES = "649461939"     # aba "Compradores" (fallback; o build procura a aba pelo NOME)
+TAB_SALES = "Compradores"
+TAB_LEADS_QUIZ = "Leads Quiz"   # gravada pelo Apps Script do quiz (SETUP-LEADS-QUIZ.md)
 EXPORT_URL = "https://docs.google.com/spreadsheets/d/{sid}/export?format=csv&gid={gid}"
 
 # Identificação do cliente/conta (usada só em textos/relatórios — não afeta o cruzamento de dados).
@@ -341,7 +343,46 @@ def unify_names(meta, leads, sales, ad_links):
             ad_links.update(fixed)
 
 
-def process(meta_rows, sales_rows):
+def build_quiz_leads(rows):
+    """Aba "Leads Quiz" (gravada pelo Apps Script do quiz): 1 linha = 1 lead.
+    camp/adset/ad vêm das UTMs; sem utm_campaign válida = orgânico. O perfil do
+    diagnóstico vai em prof/bucket. E-mail/nome nunca saem daqui (página pública)."""
+    header = rows[0] if rows else []
+    idx = header_index(
+        header,
+        {"date": ["data"], "email": ["email"], "perfil": ["perfil"], "source": ["utm_source"],
+         "campaign": ["utm_campaign"], "adset": ["utm_medium"], "ad": ["utm_content"]},
+        {},
+    )
+    out, seen = [], set()
+    for row in rows[1:]:
+        if not any((c or "").strip() for c in row):
+            continue
+        email = norm(cell(row, idx["email"]))
+        if email:                      # mesmo e-mail 2x (refez o quiz) conta 1 lead
+            if email in seen:
+                continue
+            seen.add(email)
+        camp_raw = cell(row, idx["campaign"])
+        ok = valid_utm(camp_raw)
+        src_raw = norm(cell(row, idx["source"]))
+        perfil = cell(row, idx["perfil"]) or "Sem perfil"
+        out.append({
+            "d": parse_date(cell(row, idx["date"])),
+            "src": "meta" if ok else "org",
+            "plat": ("ig" if "ig" in src_raw or "insta" in src_raw else "fb") if ok else "—",
+            "camp": camp_raw if ok else "(sem campanha)",
+            "adset": (cell(row, idx["adset"]) or "(sem conjunto)") if ok else "(sem conjunto)",
+            "ad": (cell(row, idx["ad"]) or "(sem anúncio)") if ok else "(sem anúncio)",
+            "prof": perfil, "bucket": perfil,
+            "q": 0, "utm": 1 if ok else 0, "nm": "—", "em": "—", "ph": "—",
+        })
+    sem = sum(1 for x in out if x["src"] == "org")
+    print(f"  leads quiz: {len(out)} lead(s) únicos, {sem} sem UTM de campanha (orgânico)", file=sys.stderr)
+    return out
+
+
+def process(meta_rows, sales_rows, leads_quiz_rows=None):
     sales = build_sales(sales_rows)
 
     mheader = meta_rows[0] if meta_rows else []
@@ -392,13 +433,16 @@ def process(meta_rows, sales_rows):
     # Leads: neste funil vêm da coluna "Leads" do Meta Ads (não há lista de
     # pessoas). Cada lead vira 1 registro em leads[] (q=0: sem critério de MQL),
     # para o front contar/filtrar/agrupar igual ao template.
-    leads = []
-    for m in meta:
+    # Se a aba "Leads Quiz" existir (leads_quiz_rows não é None), ela é a fonte
+    # de leads: 1 linha = 1 lead real, atribuído por UTM. Senão, cai no "Leads" do Meta.
+    leads = build_quiz_leads(leads_quiz_rows) if leads_quiz_rows is not None else []
+    for m in (meta if leads_quiz_rows is None else []):
         for _ in range(int(round(m["ml"]))):
             leads.append({"d": m["d"], "src": "meta", "plat": "ig", "camp": m["camp"],
                           "adset": m["adset"], "ad": m["ad"], "prof": "Meta Ads", "bucket": "Meta Ads",
                           "q": 0, "utm": 1, "nm": "—", "em": "—", "ph": "—"})
     sales = [x for x in sales if x["src"] == "org" or campaign_allowed(x["camp"])]
+    leads = [x for x in leads if x["src"] == "org" or campaign_allowed(x["camp"])]
     leads_lp_total = 0
 
     unify_names(meta, leads, sales, ad_links)
@@ -484,22 +528,58 @@ def render(data, template_path):
     return tpl
 
 
-def load_data(meta_file=None, sales_file=None):
-    """Lê as 2 abas (ou CSVs locais) e devolve o dict de dados do process()."""
+def list_tabs() -> dict:
+    """{nome da aba: gid} lido da visualização pública da planilha. Assim abas
+    recriadas (gid novo) são achadas pelo NOME. {} se não conseguir ler."""
+    url = f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/htmlview"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "dash-template-bot/1.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            html = resp.read().decode("utf-8", errors="replace")
+    except Exception as exc:  # rede/Google instável: segue com os gids fixos
+        print(f"::warning::[list_tabs] não consegui listar as abas ({exc!r}); usando gids fixos.", file=sys.stderr)
+        return {}
+    tabs = {m.group(1): m.group(2) for m in re.finditer(r'\{name: "([^"]+)", pageUrl: "[^"]*gid=(\d+)', html)}
+    print(f"  abas na planilha: {tabs}", file=sys.stderr)
+    return tabs
+
+
+def find_tab(tabs: dict, name: str):
+    """gid da aba pelo nome (sem caixa/acentos/espaços extras), ou None."""
+    want = norm(name)
+    return next((gid for n, gid in tabs.items() if norm(n) == want), None)
+
+
+def load_data(meta_file=None, sales_file=None, leads_quiz_file=None):
+    """Lê as abas (ou CSVs locais) e devolve o dict de dados do process().
+    Compradores e Leads Quiz são achadas pelo NOME; Meta Ads segue no gid fixo."""
+    local = bool(meta_file or sales_file or leads_quiz_file)
+    tabs = {} if local else list_tabs()
+    gid_sales = find_tab(tabs, TAB_SALES) or GID_SALES
+    gid_quiz = find_tab(tabs, TAB_LEADS_QUIZ)
     meta_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=GID_META), meta_file)
-    sales_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=GID_SALES), sales_file)
-    return process(meta_rows, sales_rows)
+    sales_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=gid_sales), sales_file)
+    if leads_quiz_file:
+        quiz_rows = read_csv_file(leads_quiz_file)
+    elif gid_quiz:
+        quiz_rows = fetch_csv(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=gid_quiz))
+    else:
+        quiz_rows = None   # aba ainda não existe -> leads vêm do "Leads" do Meta
+        if not local:
+            print(f"  aba \"{TAB_LEADS_QUIZ}\" não existe ainda: leads vêm da coluna Leads do Meta.", file=sys.stderr)
+    return process(meta_rows, sales_rows, quiz_rows)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--meta-file", help="CSV local da aba Leads (Meta Ads / Adveronix)")
     ap.add_argument("--sales-file", help="CSV local da aba Compradores")
+    ap.add_argument("--leads-quiz-file", help="CSV local da aba Leads Quiz")
     ap.add_argument("--template", default="build/template.html")
     ap.add_argument("--out", default="dist/index.html")
     args = ap.parse_args()
 
-    data = load_data(args.meta_file, args.sales_file)
+    data = load_data(args.meta_file, args.sales_file, args.leads_quiz_file)
 
     # Insights de Tráfego (texto pré-escrito) — lidos do arquivo versionado ao
     # lado do template. Sem chamada de API no build.
@@ -515,7 +595,7 @@ def main():
     fat = sum(s["fat"] for s in data["sales"])
     print("== build ok ==", file=sys.stderr)
     print(f"  periodo   : {b['date_min']} -> {b['date_max']}", file=sys.stderr)
-    print(f"  leads (Meta): {len(data['leads'])}", file=sys.stderr)
+    print(f"  leads     : {len(data['leads'])}", file=sys.stderr)
     print(f"  vendas    : {vd}  faturamento: R$ {fat:,.2f}", file=sys.stderr)
     print(f"  meta      : {len(data['meta'])} linhas", file=sys.stderr)
     print(f"  out       : {args.out}", file=sys.stderr)

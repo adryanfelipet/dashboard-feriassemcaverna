@@ -26,7 +26,8 @@ Spreadsheet ID: `1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g` ("Dashboard | Voc
 | **Compradores** (webhook do checkout) | `649461939` | `Data` · `Nome` · `Email` · `Telefone` · `Produto` · `Oferta` · `Status` · `Faturamento` · `Receita` · `Método de Pagamento` · `utm_source` · `utm_medium` · `utm_campaign` · `utm_content` · `utm_term` · `src` · `sck` |
 
 URL de export CSV: `https://docs.google.com/spreadsheets/d/<ID>/export?format=csv&gid=<GID>`
-Não renomear/recriar as abas (o gid mudaria).
+Abas "Compradores" e "Leads Quiz" são achadas pelo NOME (`list_tabs()`); a do Meta segue no gid 0.
+Leads: se a aba "Leads Quiz" existir, vêm dela (1 linha = 1 lead, atribuído por UTM, e-mail repetido conta 1x); senão, da coluna `Leads` do Meta.
 
 ### Leads
 Vêm da coluna `Leads` da aba de Meta Ads (não há lista de pessoas). `process()`
