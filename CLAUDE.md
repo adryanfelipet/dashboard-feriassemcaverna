@@ -27,7 +27,7 @@ Spreadsheet ID: `1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g` ("Dashboard | Voc
 
 URL de export CSV: `https://docs.google.com/spreadsheets/d/<ID>/export?format=csv&gid=<GID>`
 Abas "Compradores" e "Leads Quiz" são achadas pelo NOME (`list_tabs()`); a do Meta segue no gid 0.
-Leads: se a aba "Leads Quiz" existir, vêm dela (1 linha = 1 lead, atribuído por UTM, e-mail repetido conta 1x); senão, da coluna `Leads` do Meta.
+Leads: vêm da planilha **"Leads do quiz"** (`LEADS_SPREADSHEET_ID` = `1CDnvc-LURRamd4mpzdyFX4HgnLgIzvSrOZpDTVDI_qo`, alimentada pelo banco do site) — **só linhas com UTM** entram; e-mail repetido conta 1x. `utm_source` meta/fb/ads = mídia paga; resto = orgânico. As UTMs trazem **IDs** (`utm_content` = `idCampanha--idConjunto--idAnúncio`, `utm_term` = id do conjunto): para atribuir por campanha/conjunto/anúncio, a Página 1 precisa das colunas `Campaign ID` · `Ad Set ID` · `Ad ID` (sem elas, o lead conta nos totais/CPL como "(sem campanha)" e o Actions mostra `::warning::`). Fallbacks: aba "Leads Quiz" → coluna `Leads` do Meta.
 
 ### Leads
 Vêm da coluna `Leads` da aba de Meta Ads (não há lista de pessoas). `process()`

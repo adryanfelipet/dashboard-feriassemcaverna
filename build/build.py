@@ -41,7 +41,12 @@ SPREADSHEET_ID = "1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g"
 GID_META = "0"              # aba "Página 1" (Meta Ads via Adveronix)
 GID_SALES = "649461939"     # aba "Compradores" (fallback; o build procura a aba pelo NOME)
 TAB_SALES = "Compradores"
-TAB_LEADS_QUIZ = "Leads Quiz"   # gravada pelo Apps Script do quiz (SETUP-LEADS-QUIZ.md)
+TAB_LEADS_QUIZ = "Leads Quiz"   # gravada pelo Apps Script do quiz (SETUP-LEADS-QUIZ.md) — fallback
+# Planilha das respostas do quiz (alimentada pelo banco do site, com UTMs). Fonte
+# principal de leads: só entram linhas COM UTM; e-mail repetido conta 1x.
+LEADS_SPREADSHEET_ID = "1CDnvc-LURRamd4mpzdyFX4HgnLgIzvSrOZpDTVDI_qo"
+TAB_LEADS = "Leads do quiz"
+GID_LEADS = "1441923810"    # fallback se a aba não for achada pelo nome
 EXPORT_URL = "https://docs.google.com/spreadsheets/d/{sid}/export?format=csv&gid={gid}"
 
 # Identificação do cliente/conta (usada só em textos/relatórios — não afeta o cruzamento de dados).
@@ -164,6 +169,7 @@ def parse_date(v: str) -> str | None:
     m = re.match(r"(\d{4})-(\d{2})-(\d{2})", s)
     if m:
         return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
+    s = re.split(r"[ T]\d{1,2}:\d{2}", s)[0].strip()   # tira a hora ("01/12/2026 19:46:38")
     for fmt in ("%d/%m/%Y", "%m/%d/%Y", "%d/%m/%y", "%b %d, %Y", "%Y/%m/%d"):
         try:
             return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
@@ -343,46 +349,81 @@ def unify_names(meta, leads, sales, ad_links):
             ad_links.update(fixed)
 
 
-def build_quiz_leads(rows):
-    """Aba "Leads Quiz" (gravada pelo Apps Script do quiz): 1 linha = 1 lead.
-    camp/adset/ad vêm das UTMs; sem utm_campaign válida = orgânico. O perfil do
-    diagnóstico vai em prof/bucket. E-mail/nome nunca saem daqui (página pública)."""
+def meta_id(v) -> str:
+    """ID do Meta só com dígitos (Adveronix às vezes formata como número)."""
+    return re.sub(r"\D", "", str(v or "").split(".")[0].split(",")[0])
+
+
+def build_quiz_leads(rows, id_names=None, only_utm=False):
+    """Leads do quiz: 1 linha = 1 lead. Aceita a planilha "Leads do quiz" (banco
+    do site) e a aba antiga "Leads Quiz" (Apps Script).
+    - only_utm=True: descarta linhas sem nenhuma UTM preenchida.
+    - utm_source com "meta"/"facebook"/"fb"/"ig"+campanha = mídia paga; resto = orgânico.
+    - utm_content no formato "idCampanha--idConjunto--idAnúncio" (e utm_term = id do
+      conjunto) é traduzido para NOME via id_names (colunas de ID do Adveronix).
+      Sem ID correspondente, o lead conta nos totais como "(sem campanha)".
+    E-mail/nome nunca saem daqui (página pública)."""
+    id_names = id_names or {}
     header = rows[0] if rows else []
     idx = header_index(
         header,
-        {"date": ["data"], "email": ["email"], "perfil": ["perfil"], "source": ["utm_source"],
-         "campaign": ["utm_campaign"], "adset": ["utm_medium"], "ad": ["utm_content"]},
+        {"date": ["data", "date", "created"], "email": ["email"], "perfil": ["perfil"],
+         "source": ["utm_source"], "medium": ["utm_medium"], "campaign": ["utm_campaign"],
+         "content": ["utm_content"], "term": ["utm_term"]},
         {},
     )
-    out, seen = [], set()
+    out, seen, sem_utm, sem_id = [], set(), 0, 0
     for row in rows[1:]:
         if not any((c or "").strip() for c in row):
+            continue
+        utms = {k: cell(row, idx[k]) for k in ("source", "medium", "campaign", "content", "term")}
+        utms = {k: ("" if not valid_utm(v) else v) for k, v in utms.items()}
+        if only_utm and not any(utms.values()):
+            sem_utm += 1
             continue
         email = norm(cell(row, idx["email"]))
         if email:                      # mesmo e-mail 2x (refez o quiz) conta 1 lead
             if email in seen:
                 continue
             seen.add(email)
-        camp_raw = cell(row, idx["campaign"])
-        ok = valid_utm(camp_raw)
-        src_raw = norm(cell(row, idx["source"]))
+        src_raw = norm(utms["source"])
+        med_raw = norm(utms["medium"])
+        paid = any(k in src_raw for k in ("meta", "facebook", "fb", "instagram_ads", "ads")) or (
+            bool(utms["campaign"]) and not src_raw)
+        # IDs do Meta vindos da UTM
+        parts = [meta_id(x) for x in utms["content"].split("--")] if "--" in utms["content"] else []
+        cid = parts[0] if len(parts) >= 1 else ""
+        sid = (parts[1] if len(parts) >= 2 else "") or meta_id(utms["term"])
+        aid = parts[2] if len(parts) >= 3 else ""
+        camp = id_names.get(("camp", cid)) if cid else None
+        adset = id_names.get(("adset", sid)) if sid else None
+        ad = id_names.get(("ad", aid)) if aid else None
+        if paid and not parts and utms["campaign"]:   # UTM com nomes (formato antigo)
+            camp, adset, ad = utms["campaign"], utms["medium"] or None, utms["content"] or None
+        if paid and not camp:
+            sem_id += 1
         perfil = cell(row, idx["perfil"]) or "Sem perfil"
         out.append({
             "d": parse_date(cell(row, idx["date"])),
-            "src": "meta" if ok else "org",
-            "plat": ("ig" if "ig" in src_raw or "insta" in src_raw else "fb") if ok else "—",
-            "camp": camp_raw if ok else "(sem campanha)",
-            "adset": (cell(row, idx["adset"]) or "(sem conjunto)") if ok else "(sem conjunto)",
-            "ad": (cell(row, idx["ad"]) or "(sem anúncio)") if ok else "(sem anúncio)",
+            "src": "meta" if paid else "org",
+            "plat": ("ig" if ("insta" in med_raw or "ig" in src_raw or "insta" in src_raw) else "fb") if paid else "—",
+            "camp": camp or "(sem campanha)",
+            "adset": adset or "(sem conjunto)",
+            "ad": ad or "(sem anúncio)",
             "prof": perfil, "bucket": perfil,
-            "q": 0, "utm": 1 if ok else 0, "nm": "—", "em": "—", "ph": "—",
+            "q": 0, "utm": 1 if any(utms.values()) else 0, "nm": "—", "em": "—", "ph": "—",
         })
-    sem = sum(1 for x in out if x["src"] == "org")
-    print(f"  leads quiz: {len(out)} lead(s) únicos, {sem} sem UTM de campanha (orgânico)", file=sys.stderr)
+    pagos = sum(1 for x in out if x["src"] == "meta")
+    print(f"  leads quiz: {len(out)} lead(s) únicos ({pagos} mídia paga, {len(out) - pagos} orgânico/outros)"
+          f"; {sem_utm} linha(s) sem UTM descartadas", file=sys.stderr)
+    if sem_id:
+        print(f"::warning::{sem_id} lead(s) de mídia paga sem nome de campanha: inclua as colunas "
+              f"Campaign ID / Ad Set ID / Ad ID no Adveronix (Página 1) para atribuir por anúncio.",
+              file=sys.stderr)
     return out
 
 
-def process(meta_rows, sales_rows, leads_quiz_rows=None):
+def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
     sales = build_sales(sales_rows)
 
     mheader = meta_rows[0] if meta_rows else []
@@ -397,6 +438,7 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None):
          # Link do criativo (ex. Instagram) — coluna opcional adicionada pelo cliente
          # na aba de mídia. Usada na aba Relatório (Top/Piores anúncios) para linkar
          # o anúncio. Aliases cobrem variações do cabeçalho.
+         "camp_id": ["campaign id"], "adset_id": ["ad set id", "adset id"], "ad_id": ["ad id"],
          "link": ["creative instagram permalink", "instagram permalink", "permalink",
                   "creative link", "link do anuncio", "link do criativo"]},
         {"day": 0, "campaign": 2, "adset": 3, "ad": 4, "spent": 5, "impr": 6, "clicks": 7, "leads": None, "pv": 8},
@@ -407,6 +449,7 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None):
     # anúncio serve (o mesmo criativo pode rodar em vários dias/conjuntos);
     # guardamos o primeiro link não-vazio encontrado para cada anúncio.
     ad_links = {}
+    id_names = {}   # ("camp"|"adset"|"ad", id) -> nome (p/ traduzir UTMs com ID)
     for row in meta_rows[1:]:
         if not any((c or "").strip() for c in row):
             continue
@@ -415,6 +458,11 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None):
         if link and ad not in ad_links:
             ad_links[ad] = link
         camp_name = cell(row, midx["campaign"]) or "(sem campanha)"
+        for lvl, col, nm in (("camp", "camp_id", camp_name), ("adset", "adset_id", cell(row, midx["adset"])),
+                             ("ad", "ad_id", ad)):
+            i = meta_id(cell(row, midx[col])) if midx[col] is not None else ""
+            if i and nm:
+                id_names.setdefault((lvl, i), nm)
         if not campaign_allowed(camp_name):
             continue
         meta.append({
@@ -435,7 +483,7 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None):
     # para o front contar/filtrar/agrupar igual ao template.
     # Se a aba "Leads Quiz" existir (leads_quiz_rows não é None), ela é a fonte
     # de leads: 1 linha = 1 lead real, atribuído por UTM. Senão, cai no "Leads" do Meta.
-    leads = build_quiz_leads(leads_quiz_rows) if leads_quiz_rows is not None else []
+    leads = build_quiz_leads(leads_quiz_rows, id_names, only_utm) if leads_quiz_rows is not None else []
     for m in (meta if leads_quiz_rows is None else []):
         for _ in range(int(round(m["ml"]))):
             leads.append({"d": m["d"], "src": "meta", "plat": "ig", "camp": m["camp"],
@@ -528,10 +576,10 @@ def render(data, template_path):
     return tpl
 
 
-def list_tabs() -> dict:
+def list_tabs(sid: str = SPREADSHEET_ID) -> dict:
     """{nome da aba: gid} lido da visualização pública da planilha. Assim abas
     recriadas (gid novo) são achadas pelo NOME. {} se não conseguir ler."""
-    url = f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/htmlview"
+    url = f"https://docs.google.com/spreadsheets/d/{sid}/htmlview"
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "dash-template-bot/1.0"})
         with urllib.request.urlopen(req, timeout=60) as resp:
@@ -552,29 +600,34 @@ def find_tab(tabs: dict, name: str):
 
 def load_data(meta_file=None, sales_file=None, leads_quiz_file=None):
     """Lê as abas (ou CSVs locais) e devolve o dict de dados do process().
-    Compradores e Leads Quiz são achadas pelo NOME; Meta Ads segue no gid fixo."""
+    Leads: 1º a planilha "Leads do quiz" (só linhas com UTM); se não der para ler,
+    a aba "Leads Quiz" da planilha do dashboard; senão a coluna Leads do Meta."""
     local = bool(meta_file or sales_file or leads_quiz_file)
     tabs = {} if local else list_tabs()
     gid_sales = find_tab(tabs, TAB_SALES) or GID_SALES
-    gid_quiz = find_tab(tabs, TAB_LEADS_QUIZ)
     meta_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=GID_META), meta_file)
     sales_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=gid_sales), sales_file)
+    quiz_rows, only_utm = None, True
     if leads_quiz_file:
         quiz_rows = read_csv_file(leads_quiz_file)
-    elif gid_quiz:
-        quiz_rows = fetch_csv(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=gid_quiz))
-    else:
-        quiz_rows = None   # aba ainda não existe -> leads vêm do "Leads" do Meta
-        if not local:
-            print(f"  aba \"{TAB_LEADS_QUIZ}\" não existe ainda: leads vêm da coluna Leads do Meta.", file=sys.stderr)
-    return process(meta_rows, sales_rows, quiz_rows)
+    elif not local:
+        gid_leads = find_tab(list_tabs(LEADS_SPREADSHEET_ID), TAB_LEADS) or GID_LEADS
+        quiz_rows = fetch_csv(EXPORT_URL.format(sid=LEADS_SPREADSHEET_ID, gid=gid_leads)) or None
+        if quiz_rows is None:
+            gid_quiz = find_tab(tabs, TAB_LEADS_QUIZ)
+            if gid_quiz:
+                quiz_rows, only_utm = fetch_csv(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=gid_quiz)), False
+            else:
+                print("::warning::planilha de leads do quiz não lida: leads vêm da coluna Leads do Meta.",
+                      file=sys.stderr)
+    return process(meta_rows, sales_rows, quiz_rows, only_utm)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--meta-file", help="CSV local da aba Leads (Meta Ads / Adveronix)")
     ap.add_argument("--sales-file", help="CSV local da aba Compradores")
-    ap.add_argument("--leads-quiz-file", help="CSV local da aba Leads Quiz")
+    ap.add_argument("--leads-quiz-file", help="CSV local da planilha Leads do quiz")
     ap.add_argument("--template", default="build/template.html")
     ap.add_argument("--out", default="dist/index.html")
     args = ap.parse_args()
