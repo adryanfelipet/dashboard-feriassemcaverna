@@ -18,11 +18,11 @@ puro + Chart.js via CDN) publicado no **GitHub Pages**, que cruza a lista de
 
 ## Fontes de dados (Google Sheets)
 
-Spreadsheet ID: `1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g` ("Dashboard | Férias sem caverna").
+Spreadsheet ID: `1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g` ("Dashboard | Você é Todo Mundo").
 
 | Aba | gid | Colunas usadas |
 |-----|-----|----------------|
-| **Leads** (Meta Ads via Adveronix — nível anúncio, diário) | `0` | `Day` · `Campaign Name` · `Ad Set Name` · `Ad Name` · `Ad ID` · `Amount Spent` · `Impressions` · `Link Clicks` · `Landing Page Views` · `Initiate Checkouts` · `Leads` · `Purchases` |
+| **Página 1** (Meta Ads via Adveronix — nível anúncio, diário) | `0` | `Day` · `Campaign Name` · `Ad Set Name` · `Ad Name` · `Ad ID` · `Amount Spent` · `Impressions` · `Link Clicks` · `Landing Page Views` · `Initiate Checkouts` · `Leads` · `Purchases` |
 | **Compradores** (webhook do checkout) | `649461939` | `Data` · `Nome` · `Email` · `Telefone` · `Produto` · `Oferta` · `Status` · `Faturamento` · `Receita` · `Método de Pagamento` · `utm_source` · `utm_medium` · `utm_campaign` · `utm_content` · `utm_term` · `src` · `sck` |
 
 URL de export CSV: `https://docs.google.com/spreadsheets/d/<ID>/export?format=csv&gid=<GID>`
@@ -211,3 +211,8 @@ fixa por métrica.
 
 ## Branch / git
 - Desenvolvimento na branch designada da sessão; manter sincronizada com `main`.
+
+## Aba faltando
+`fetch_csv()` trata HTTP 400/404 (aba/gid inexistente) como aba **vazia** e emite
+`::warning::` no log do Actions — o dashboard publica mesmo assim. Se aparecer esse
+aviso, a aba foi apagada/recriada: pegue o gid novo e atualize `GID_META`/`GID_SALES`.

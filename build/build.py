@@ -38,7 +38,7 @@ import urllib.request
 from datetime import datetime, timezone, timedelta
 
 SPREADSHEET_ID = "1oj4VyTlGs0DjwEbRf2AvpiVM2Wk_Tb-lZgHWr1-iR-g"
-GID_META = "0"              # aba "Leads" (Meta Ads via Adveronix)
+GID_META = "0"              # aba "Página 1" (Meta Ads via Adveronix)
 GID_SALES = "649461939"     # aba "Compradores"
 EXPORT_URL = "https://docs.google.com/spreadsheets/d/{sid}/export?format=csv&gid={gid}"
 
@@ -94,6 +94,18 @@ def fetch_csv(url: str) -> list[list[str]]:
             with urllib.request.urlopen(req, timeout=180) as resp:
                 raw = resp.read().decode("utf-8", errors="replace")
             return list(csv.reader(io.StringIO(raw)))
+        except urllib.error.HTTPError as exc:
+            # 400/404 = aba inexistente (gid apagado/recriado). Não adianta tentar de novo:
+            # publica com a aba vazia e avisa no log, em vez de derrubar o dashboard inteiro.
+            if exc.code in (400, 404):
+                print(f"::warning::[fetch_csv] aba não encontrada (HTTP {exc.code}) em {url} — "
+                      f"seguindo com ela VAZIA. Confira o gid em build/build.py.", file=sys.stderr)
+                return []
+            last_err = exc
+            if attempt < FETCH_RETRIES:
+                print(f"[fetch_csv] tentativa {attempt}/{FETCH_RETRIES} falhou ({exc!r}); "
+                      f"tentando de novo em {FETCH_RETRY_DELAY}s...", file=sys.stderr)
+                time.sleep(FETCH_RETRY_DELAY)
         except (TimeoutError, urllib.error.URLError) as exc:
             last_err = exc
             if attempt < FETCH_RETRIES:

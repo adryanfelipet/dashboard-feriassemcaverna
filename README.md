@@ -27,7 +27,7 @@ Planilha `Dashboard | Férias sem caverna`
 
 | Aba | gid | Uso |
 |-----|-----|-----|
-| Leads | `0` | Meta Ads via Adveronix (nível anúncio, diário): gasto, impressões, cliques, LP views, Initiate Checkouts e **Leads** |
+| Página 1 | `0` | Meta Ads via Adveronix (nível anúncio, diário): gasto, impressões, cliques, LP views, Initiate Checkouts e **Leads** |
 | Compradores | `649461939` | 1 linha por venda; conta só Status aprovado (ou vazio). Atribuição: `utm_campaign` → campanha, `utm_medium` → conjunto, `utm_content` → anúncio |
 
 O build lê as abas via **export CSV público**. **Nada é escrito de volta.**
