@@ -31,6 +31,8 @@ Leads: vêm da planilha **"Leads do quiz"** (`LEADS_SPREADSHEET_ID` = `1CDnvc-LU
 
 ### Funil do quiz (aba Meta Ads)
 Conversões personalizadas `FSC | QuizStart`, `FSC | QuizStep_1..9`, `FSC | QuizComplete`, `FSC | ViewGate`, `FSC | ViewOffer` (pixel 1811583033464771, evento personalizado de mesmo nome) puxadas pelo Adveronix na Página 1. `QUIZ_STEPS` em `build.py` define ordem/rótulos; vão em `meta[].qz`. `renderQuiz()` em `app.js` monta a tabela Etapa · Pessoas · % do início · Continuou · Saíram · % saída (pior etapa em vermelho), com "Lead (e-mail informado)" da planilha de leads após ViewGate. Só contam a partir de 02/12/2026.
+- **Fonte preferida — aba "Eventos do quiz"** (planilha de leads, achada pelo nome `TAB_EVENTS`; colunas `data | session_id | evento | etapa | home_variant | utm_*`): `build_quiz_events()` conta cada (session_id, etapa) 1x na 1ª data, atribui pela UTM da sessão (mesmo `utm_attrib()` dos leads, IDs do Meta) e exporta só agregados em `quiz_events[]` (`{d,k,v,src,camp,adset,ad,n}`, sem session_id). `build.quiz_src = "eventos"`; aba ausente/vazia → `"fsc"` (conversões do Meta). Na tabela entram só sessões de anúncio; orgânicos aparecem no texto. Card extra **Vídeo × Texto** por `home_variant` (`renderQuizVariants`). Teste local: `--events-file`.
+- **Regras de exibição (as FSC são atribuídas por evento, ficam fora de ordem):** base do "% do início" = maior entre QuizStart e QuizStep_1; etapa com mais gente que a anterior → "—" + etiqueta "atribuição do Meta" (eventos: "fora de ordem"), nunca % > 100% nem saída negativa; aviso de amostra pequena com < 30 pessoas no início (`QZ_MIN_SAMPLE`).
 
 ### Leads
 Vêm da coluna `Leads` da aba de Meta Ads (não há lista de pessoas). `process()`

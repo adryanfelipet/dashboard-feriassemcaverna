@@ -1075,31 +1075,96 @@ function selDim(dim,key,ctrl){
     Object.values(sets).forEach(x=>x.clear()); if(!sole) s.add(key); }
   renderMeta();
 }
-/* ---- Funil do quiz: soma das conversões "FSC | …" (meta[].qz) no escopo filtrado ---- */
+/* ---- Funil do quiz ----
+   Fonte 1 (B.quiz_src==='eventos'): aba "Eventos do quiz" do site, já agregada no build
+   (DATA.quiz_events: 1 registro = n sessões únicas que chegaram à etapa k; sem session_id).
+   Fonte 2 (fallback): conversões "FSC | …" do pixel (meta[].qz) — atribuição por EVENTO do
+   Meta, então uma etapa pode ter MAIS gente que a anterior. Nesses casos não calculamos
+   saída/% (mostra "—" + aviso) em vez de exibir >100% ou saída negativa. */
+const QEV = DATA.quiz_events||[];
+const QZ_MIN_SAMPLE = 30;   // abaixo disso no início do período, as taxas oscilam demais
+function quizEventsScope(){
+  let e=QEV.filter(r=>dateActive(r.d));
+  if(STATE.mSelC.size) e=e.filter(r=>STATE.mSelC.has(r.camp));
+  if(STATE.mSelA.size) e=e.filter(r=>STATE.mSelA.has(r.adset));
+  if(STATE.mSelAd.size) e=e.filter(r=>STATE.mSelAd.has(r.ad));
+  return e;
+}
+const qzVarLabel=v=>({video:'Vídeo',texto:'Texto',text:'Texto','—':'Sem variante'})[v]||(v.charAt(0).toUpperCase()+v.slice(1));
+/* calcula as colunas de uma lista de linhas {v, ctx?}; base do "% do início" = maior entre QuizStart e QuizStep_1 */
+function quizCalc(rows, base){
+  rows.forEach((r,i)=>{
+    r.pctStart = (r.ctx||!base) ? null : (r.v>base ? 'odd' : r.v/base);
+    if(i===0||r.ctx){ r.out=r.outRate=null; return; }
+    const prev=rows[i-1].v;
+    if(!(prev>0)||(rows[i-1].ctx&&rows[i-1].noCmp)){ r.out=r.outRate=null; return; }
+    if(r.v>prev){ r.odd=true; r.out=r.outRate='odd'; return; }
+    r.out=prev-r.v; r.outRate=1-r.v/prev;
+  });
+  let worst=-1, wr=-1;
+  rows.forEach((r,i)=>{ if(i<2||r.ctx||typeof r.outRate!=='number') return; if(rows[i-1].v>=1&&r.outRate>wr){ wr=r.outRate; worst=i; } });
+  return worst;
+}
 function renderQuiz(fL,fM){
   const labels=B.quiz_steps||[], el=document.getElementById('tQuiz'), hint=document.getElementById('qzHint');
+  const note=document.getElementById('qzNote'), varWrap=document.getElementById('qzVarWrap');
   if(!el) return;
-  const tot=labels.map(()=>0); let pv=0;
-  fM.forEach(m=>{ pv+=m.pv||0; (m.qz||[]).forEach((v,i)=>{ tot[i]+=v||0; }); });
+  const useEv=B.quiz_src==='eventos';
+  const iDone=labels.findIndex(l=>/terminou/i.test(l)), iGate=labels.findIndex(l=>/e-mail/i.test(l));
+  const tot=labels.map(()=>0); let pv=0, orgStart=0;
+  fM.forEach(m=>{ pv+=m.pv||0; });
+  let fE=[];
+  if(useEv){
+    const all=quizEventsScope(); fE=all.filter(r=>r.src==='meta');
+    fE.forEach(r=>{ tot[r.k]+=r.n; });
+    all.forEach(r=>{ if(r.src!=='meta'&&r.k===0) orgStart+=r.n; });
+  } else fM.forEach(m=>{ (m.qz||[]).forEach((v,i)=>{ tot[i]+=v||0; }); });
   const leadsPagos=fL.filter(l=>l.src==='meta').length;
-  if(!B.quiz_cols){ hint.textContent='As colunas "FSC | …" ainda não estão na Página 1.'; el.innerHTML=''; return; }
-  if(!tot.some(v=>v>0)){ hint.textContent='Sem eventos do quiz no período/filtro (as conversões contam a partir de 02/12/2026).'; el.innerHTML='<tbody><tr><td class="dim" style="text-align:center;color:var(--muted)">Ainda sem dados</td></tr></tbody>'; return; }
-  // linhas: contexto (Page Views) + etapas; "Lead (e-mail)" entra depois de ViewGate
-  const rows=[{l:'Page Views (LPV do Meta)',v:pv,ctx:true}];
-  labels.forEach((l,i)=>{ rows.push({l,v:tot[i]}); if(/e-mail/i.test(l)) rows.push({l:'Lead (e-mail informado)',v:leadsPagos,src:'planilha'}); });
-  const start=tot[0]||0, max=Math.max(...rows.map(r=>r.v),1);
-  let worst=-1, worstRate=-1;
-  rows.forEach((r,i)=>{ if(i<2) return; const prev=rows[i-1].v; r.out=prev>0?Math.max(prev-r.v,0):null; r.outRate=prev>0?Math.max(1-r.v/prev,0):null;
-    if(r.outRate!=null&&prev>=1&&r.outRate>worstRate){ worstRate=r.outRate; worst=i; } });
-  if(rows[1]) { const prev=rows[0].v; rows[1].out=prev>0?Math.max(prev-rows[1].v,0):null; rows[1].outRate=prev>0?Math.max(1-rows[1].v/prev,0):null; }
-  hint.textContent=`${intf(start)} começaram · ${intf(tot[labels.length-3]||0)} terminaram o quiz (${pct(start?(tot[labels.length-3]||0)/start:null)}) · ${intf(leadsPagos)} leads de anúncio`;
+  if(note) note.innerHTML = useEv
+    ? 'Fonte: aba <b>Eventos do quiz</b> do site — pessoas = sessões únicas por etapa, só quem veio de anúncio (UTM com IDs do Meta). Respeita período e filtros de campanha/conjunto/anúncio. "Lead (e-mail)" vem da planilha de leads do quiz. Em vermelho: a etapa que mais perde gente. "—" = etapa com mais gente que a anterior (sessão que começou antes do período ou pulou etapa).'
+    : 'Fonte: conversões personalizadas "FSC | …" do pixel (Adveronix, Página 1) — só quem veio de anúncio, atribuição padrão do Meta (por evento, não por pessoa). Respeita período e filtros de campanha/conjunto/anúncio. "Lead (e-mail)" vem da planilha de leads do quiz (UTM). Em vermelho: a etapa que mais perde gente. "—" = etapa com mais gente que a anterior: efeito da atribuição do Meta, sem como calcular a saída.';
+  if(varWrap) varWrap.style.display='none';
+  if(!useEv&&!B.quiz_cols){ hint.textContent='As colunas "FSC | …" ainda não estão na Página 1.'; el.innerHTML=''; return; }
+  if(!tot.some(v=>v>0)){ hint.textContent=useEv?'Sem eventos do quiz (de anúncio) no período/filtro.':'Sem eventos do quiz no período/filtro (as conversões contam a partir de 02/12/2026).'; el.innerHTML='<tbody><tr><td class="dim" style="text-align:center;color:var(--muted)">Ainda sem dados</td></tr></tbody>'; return; }
+  const oddTag = useEv ? 'fora de ordem' : 'atribuição do Meta';
+  // com eventos do site, o LPV do Meta é outra fonte: fica só como contexto, sem calcular saída contra ele
+  const rows=[{l:'Page Views (LPV do Meta)',v:pv,ctx:true,noCmp:useEv}];
+  labels.forEach((l,i)=>{ rows.push({l,v:tot[i]}); if(i===iGate) rows.push({l:'Lead (e-mail informado)',v:leadsPagos,lead:true}); });
+  const base=Math.max(tot[0]||0, tot[1]||0), max=Math.max(...rows.map(r=>r.v),1);
+  const worst=quizCalc(rows, base);
+  const done=iDone>=0?tot[iDone]:0;
+  const ODD=t=>`<span class="qz-odd" title="${t}">—</span>`;
+  const warn = base<QZ_MIN_SAMPLE ? `<span class="qz-warn">⚠ Amostra pequena: ${intf(base)} ${base===1?'pessoa':'pessoas'} no início (menos de ${QZ_MIN_SAMPLE}) — as taxas ainda oscilam muito.</span>` : '';
+  hint.innerHTML=`${intf(base)} começaram · ${intf(done)} terminaram o quiz (${pct(base&&done<=base?done/base:null)}) · ${intf(leadsPagos)} leads de anúncio`+
+    (useEv&&orgStart?` · ${intf(orgStart)} começaram sem ser de anúncio (fora da tabela)`:'')+warn;
   el.innerHTML='<thead><tr><th class="dim">Etapa</th><th>Pessoas</th><th>% do início</th><th>Continuou</th><th>Saíram</th><th>% saída</th></tr></thead><tbody>'+
-    rows.map((r,i)=>`<tr class="${r.ctx?'qz-ctx':''} ${i===worst?'qz-worst':''}"><td class="dim">${r.l}</td>`+
+    rows.map((r,i)=>{ const tag=r.lead&&r.odd?'fontes diferentes':oddTag, tt=`Mais gente que a etapa anterior (${tag})`;
+      const oddRow=r.odd||r.pctStart==='odd';
+      return `<tr class="${r.ctx?'qz-ctx':''} ${i===worst?'qz-worst':''}"><td class="dim">${r.l}${oddRow?` <span class="qz-tag" title="${tt}">${tag}</span>`:''}</td>`+
       `<td class="qz-bar"><div class="qz-track"><div class="qz-fill" style="width:${(r.v/max*100).toFixed(1)}%"></div><span class="qz-num">${intf(r.v)}</span></div></td>`+
-      `<td>${r.ctx||!start?'-':pct(r.v/start)}</td>`+
-      `<td>${r.outRate==null?'-':pct(1-r.outRate)}</td>`+
-      `<td>${r.out==null?'-':intf(r.out)}</td>`+
-      `<td class="qz-out">${r.outRate==null?'-':pct(r.outRate)}</td></tr>`).join('')+'</tbody>';
+      `<td>${r.pctStart==null?'-':r.pctStart==='odd'?ODD(tt):pct(r.pctStart)}</td>`+
+      `<td>${r.outRate==null?'-':r.outRate==='odd'?ODD(tt):pct(1-r.outRate)}</td>`+
+      `<td>${r.out==null?'-':r.out==='odd'?ODD(tt):intf(r.out)}</td>`+
+      `<td class="qz-out">${r.outRate==null?'-':r.outRate==='odd'?ODD(tt):pct(r.outRate)}</td></tr>`; }).join('')+'</tbody>';
+  if(useEv) renderQuizVariants(fE, labels, iDone);
+}
+/* Vídeo × Texto (home_variant): mesmas etapas, uma coluna-grupo por variante */
+function renderQuizVariants(fE, labels, iDone){
+  const wrap=document.getElementById('qzVarWrap'), el=document.getElementById('tQuizVar'), hint=document.getElementById('qzVarHint');
+  if(!wrap||!el) return;
+  const byV={}; fE.forEach(r=>{ (byV[r.v]=byV[r.v]||labels.map(()=>0))[r.k]+=r.n; });
+  const vars=Object.keys(byV).sort((a,b)=>(a==='—')-(b==='—')||Math.max(byV[b][0],byV[b][1])-Math.max(byV[a][0],byV[a][1]));
+  if(!vars.length||(vars.length===1&&vars[0]==='—')) return;
+  wrap.style.display='';
+  const calc={}; vars.forEach(v=>{ const rows=labels.map((l,i)=>({l,v:byV[v][i]})); const base=Math.max(byV[v][0],byV[v][1]); calc[v]={rows,base,worst:quizCalc(rows,base)}; });
+  const tt='Mais gente que a etapa anterior (fora de ordem)', ODD=`<span class="qz-odd" title="${tt}">—</span>`;
+  hint.innerHTML=vars.map(v=>{ const c=calc[v], d=iDone>=0?byV[v][iDone]:0;
+    return `<b>${qzVarLabel(v)}</b>: ${intf(c.base)} começaram → ${intf(d)} terminaram (${pct(c.base&&d<=c.base?d/c.base:null)})`+(c.base<QZ_MIN_SAMPLE?' <span class="qz-warn-in">⚠ &lt;30</span>':''); }).join(' · ');
+  el.innerHTML='<thead><tr><th class="dim" rowspan="2">Etapa</th>'+vars.map(v=>`<th colspan="3" class="qz-vh">${qzVarLabel(v)}</th>`).join('')+'</tr><tr>'+
+    vars.map(()=>'<th>Pessoas</th><th>% do início</th><th>% saída</th>').join('')+'</tr></thead><tbody>'+
+    labels.map((l,i)=>'<tr><td class="dim">'+l+'</td>'+vars.map(v=>{ const r=calc[v].rows[i], w=i===calc[v].worst;
+      return `<td class="qz-vs">${intf(r.v)}</td><td>${r.pctStart==null?'-':r.pctStart==='odd'?ODD:pct(r.pctStart)}</td>`+
+        `<td class="${w?'qz-out qz-worst-c':''}">${r.outRate==null?'-':r.outRate==='odd'?ODD:pct(r.outRate)}</td>`; }).join('')+'</tr>').join('')+'</tbody>';
 }
 function renderMeta(){
   const F=metaScope(null), fL=F.fL, fM=F.fM, fS=F.fS;   // KPIs, funil, graficos e tabela diaria

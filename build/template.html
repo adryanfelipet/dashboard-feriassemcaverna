@@ -112,7 +112,11 @@
         <h2 class="sec-title">Funil do quiz · onde o pessoal sai</h2>
         <div class="card" style="padding:0;margin-bottom:16px"><div style="padding:14px 15px 4px"><h3>Etapas do quiz</h3><p class="hint" id="qzHint" style="margin:0"></p></div>
           <div class="tbl-wrap" style="padding:0 0 10px"><table class="dt qz-tbl" id="tQuiz"></table></div>
-          <p class="note" style="padding:0 15px 12px">Fonte: conversões personalizadas "FSC | …" do pixel (Adveronix, Página 1) — só quem veio de anúncio, atribuição padrão do Meta. Respeita período e filtros de campanha/conjunto/anúncio. "Lead (e-mail)" vem da planilha de leads do quiz (UTM). Em vermelho: a etapa que mais perde gente.</p>
+          <p class="note" id="qzNote" style="padding:0 15px 12px"></p>
+        </div>
+        <div class="card" id="qzVarWrap" style="padding:0;margin-bottom:16px;display:none"><div style="padding:14px 15px 4px"><h3>Vídeo × Texto · versão da home</h3><p class="hint" id="qzVarHint" style="margin:0"></p></div>
+          <div class="tbl-wrap" style="padding:0 0 10px"><table class="dt qz-tbl qz-var" id="tQuizVar"></table></div>
+          <p class="note" style="padding:0 15px 12px">Sessões de anúncio por <code>home_variant</code>. "% do início" usa como base o maior entre "Começou o quiz" e a pergunta 1 de cada versão. Em vermelho: a etapa que mais perde gente em cada versão.</p>
         </div>
 
         <h2 class="sec-title">Anúncios · Leads · CAC</h2>

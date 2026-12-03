@@ -47,6 +47,10 @@ TAB_LEADS_QUIZ = "Leads Quiz"   # gravada pelo Apps Script do quiz (SETUP-LEADS-
 LEADS_SPREADSHEET_ID = "1CDnvc-LURRamd4mpzdyFX4HgnLgIzvSrOZpDTVDI_qo"
 TAB_LEADS = "Leads do quiz"
 GID_LEADS = "1441923810"    # fallback se a aba não for achada pelo nome
+# Eventos do quiz gravados pelo site (1 linha por evento): data | session_id | evento |
+# etapa | home_variant | utm_*. Quando a aba existe, ela é a FONTE do funil do quiz
+# (pessoas = session_id únicos por etapa); as conversões "FSC | …" do Meta viram fallback.
+TAB_EVENTS = "Eventos do quiz"
 # E-mails de TESTE: nunca contam como lead (comparação sem caixa/espaços).
 EXCLUDED_EMAILS = {"oi.@gmail.com"}
 
@@ -374,6 +378,43 @@ def meta_id(v) -> str:
     return re.sub(r"\D", "", str(v or "").split(".")[0].split(",")[0])
 
 
+def utm_attrib(utms, id_names):
+    """Atribuição por UTM (leads e eventos do quiz). utms = dict source/medium/
+    campaign/content/term (já limpos). Devolve dict src/plat/camp/adset/ad + se é
+    pago sem campanha identificada (para o ::warning::)."""
+    src_raw = norm(utms["source"])
+    med_raw = norm(utms["medium"])
+    paid = any(k in src_raw for k in ("meta", "facebook", "fb", "instagram_ads", "ads")) or (
+        bool(utms["campaign"]) and not src_raw)
+    # IDs do Meta vindos da UTM
+    parts = [meta_id(x) for x in utms["content"].split("--")] if "--" in utms["content"] else []
+    cid = parts[0] if len(parts) >= 1 else ""
+    sid = (parts[1] if len(parts) >= 2 else "") or meta_id(utms["term"])
+    aid = parts[2] if len(parts) >= 3 else ""
+    camp = id_names.get(("camp", cid)) if cid else None
+    adset = id_names.get(("adset", sid)) if sid else None
+    ad = id_names.get(("ad", aid)) if aid else None
+    if paid and not parts and utms["campaign"]:   # UTM com nomes (formato antigo)
+        camp, adset, ad = utms["campaign"], utms["medium"] or None, utms["content"] or None
+    return {
+        "src": "meta" if paid else "org",
+        "plat": ("ig" if ("insta" in med_raw or "ig" in src_raw or "insta" in src_raw) else "fb") if paid else "—",
+        "camp": camp or "(sem campanha)",
+        "adset": adset or "(sem conjunto)",
+        "ad": ad or "(sem anúncio)",
+        "sem_id": bool(paid and not camp),
+    }
+
+
+UTM_ALIASES = {"source": ["utm_source"], "medium": ["utm_medium"], "campaign": ["utm_campaign"],
+               "content": ["utm_content"], "term": ["utm_term"]}
+
+
+def row_utms(row, idx):
+    utms = {k: cell(row, idx[k]) for k in UTM_ALIASES}
+    return {k: ("" if not valid_utm(v) else v) for k, v in utms.items()}
+
+
 def build_quiz_leads(rows, id_names=None, only_utm=False):
     """Leads do quiz: 1 linha = 1 lead. Aceita a planilha "Leads do quiz" (banco
     do site) e a aba antiga "Leads Quiz" (Apps Script).
@@ -387,17 +428,14 @@ def build_quiz_leads(rows, id_names=None, only_utm=False):
     header = rows[0] if rows else []
     idx = header_index(
         header,
-        {"date": ["data", "date", "created"], "email": ["email"], "perfil": ["perfil"],
-         "source": ["utm_source"], "medium": ["utm_medium"], "campaign": ["utm_campaign"],
-         "content": ["utm_content"], "term": ["utm_term"]},
+        {"date": ["data", "date", "created"], "email": ["email"], "perfil": ["perfil"], **UTM_ALIASES},
         {},
     )
     out, seen, sem_utm, sem_id = [], set(), 0, 0
     for row in rows[1:]:
         if not any((c or "").strip() for c in row):
             continue
-        utms = {k: cell(row, idx[k]) for k in ("source", "medium", "campaign", "content", "term")}
-        utms = {k: ("" if not valid_utm(v) else v) for k, v in utms.items()}
+        utms = row_utms(row, idx)
         if only_utm and not any(utms.values()):
             sem_utm += 1
             continue
@@ -408,30 +446,12 @@ def build_quiz_leads(rows, id_names=None, only_utm=False):
             if email in seen:
                 continue
             seen.add(email)
-        src_raw = norm(utms["source"])
-        med_raw = norm(utms["medium"])
-        paid = any(k in src_raw for k in ("meta", "facebook", "fb", "instagram_ads", "ads")) or (
-            bool(utms["campaign"]) and not src_raw)
-        # IDs do Meta vindos da UTM
-        parts = [meta_id(x) for x in utms["content"].split("--")] if "--" in utms["content"] else []
-        cid = parts[0] if len(parts) >= 1 else ""
-        sid = (parts[1] if len(parts) >= 2 else "") or meta_id(utms["term"])
-        aid = parts[2] if len(parts) >= 3 else ""
-        camp = id_names.get(("camp", cid)) if cid else None
-        adset = id_names.get(("adset", sid)) if sid else None
-        ad = id_names.get(("ad", aid)) if aid else None
-        if paid and not parts and utms["campaign"]:   # UTM com nomes (formato antigo)
-            camp, adset, ad = utms["campaign"], utms["medium"] or None, utms["content"] or None
-        if paid and not camp:
-            sem_id += 1
+        at = utm_attrib(utms, id_names)
+        sem_id += at.pop("sem_id")
         perfil = cell(row, idx["perfil"]) or "Sem perfil"
         out.append({
             "d": parse_date(cell(row, idx["date"])),
-            "src": "meta" if paid else "org",
-            "plat": ("ig" if ("insta" in med_raw or "ig" in src_raw or "insta" in src_raw) else "fb") if paid else "—",
-            "camp": camp or "(sem campanha)",
-            "adset": adset or "(sem conjunto)",
-            "ad": ad or "(sem anúncio)",
+            **at,
             "prof": perfil, "bucket": perfil,
             "q": 0, "utm": 1 if any(utms.values()) else 0, "nm": "—", "em": "—", "ph": "—",
         })
@@ -445,7 +465,78 @@ def build_quiz_leads(rows, id_names=None, only_utm=False):
     return out
 
 
-def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
+def quiz_step_index(evento, etapa):
+    """Índice em QUIZ_STEPS para um evento do site. Aceita "QuizStart", "quiz_start",
+    "FSC | QuizStep_3", "QuizStep" + etapa=3, "step_3", "QuizComplete", "view_gate"…
+    None = evento fora do funil (ignorado)."""
+    e = re.sub(r"[^a-z0-9]", "", norm(evento).split("|")[-1])
+    n = re.sub(r"\D", "", str(etapa or ""))
+    m = re.search(r"(\d+)$", e)
+    if m and ("step" in e or "etapa" in e or "pergunta" in e):
+        n, e = m.group(1), re.sub(r"\d+$", "", e)
+    keys = {re.sub(r"[^a-z0-9]", "", k.lower()): i for i, (k, _) in enumerate(QUIZ_STEPS)}
+    if e in ("quizstep", "step", "etapa", "pergunta", "quizetapa") and n:
+        return keys.get(f"quizstep{int(n)}")
+    aliases = {"start": "quizstart", "quizstarted": "quizstart", "inicio": "quizstart",
+               "complete": "quizcomplete", "quizcompleted": "quizcomplete", "gate": "viewgate",
+               "offer": "viewoffer", "oferta": "viewoffer"}
+    return keys.get(aliases.get(e, e))
+
+
+def build_quiz_events(rows, id_names=None):
+    """Aba "Eventos do quiz" -> registros AGREGADOS do funil, já sem session_id
+    (página pública). Cada (session_id, etapa) conta 1x, na 1ª data em que
+    aconteceu; a sessão herda a 1ª UTM e o 1º home_variant não vazios que tiver.
+    Saída: [{d, k (índice em QUIZ_STEPS), v (variante), src, plat, camp, adset, ad, n}]."""
+    id_names = id_names or {}
+    header = rows[0] if rows else []
+    idx = header_index(header, {"date": ["data", "date", "created", "timestamp"],
+                                "sess": ["session_id", "session", "sessao"], "ev": ["evento", "event"],
+                                "step": ["etapa", "step"], "var": ["home_variant", "variant", "variante"],
+                                **UTM_ALIASES}, {})
+    if idx["sess"] is None or idx["ev"] is None:
+        print("::warning::aba Eventos do quiz sem as colunas session_id/evento — usando as conversões FSC do Meta.",
+              file=sys.stderr)
+        return None
+    sess_info, first = {}, {}      # sessão -> {utms, var}; (sessão, k) -> data
+    ignored = 0
+    for row in rows[1:]:
+        sid = cell(row, idx["sess"])
+        if not sid:
+            continue
+        info = sess_info.setdefault(sid, {"utms": None, "var": ""})
+        utms = row_utms(row, idx)
+        if info["utms"] is None and any(utms.values()):
+            info["utms"] = utms
+        if not info["var"]:
+            info["var"] = norm(cell(row, idx["var"]))
+        k = quiz_step_index(cell(row, idx["ev"]), cell(row, idx["step"]))
+        d = parse_date(cell(row, idx["date"]))
+        if k is None or not d:
+            ignored += k is None
+            continue
+        if (sid, k) not in first or d < first[(sid, k)]:
+            first[(sid, k)] = d
+    agg, sem_id = {}, set()
+    empty = {k: "" for k in UTM_ALIASES}
+    for (sid, k), d in first.items():
+        info = sess_info[sid]
+        at = utm_attrib(info["utms"] or empty, id_names)
+        if at.pop("sem_id"):
+            sem_id.add(sid)
+        key = (d, k, info["var"] or "—", at["src"], at["plat"], at["camp"], at["adset"], at["ad"])
+        agg[key] = agg.get(key, 0) + 1
+    out = [{"d": d, "k": k, "v": v, "src": src, "plat": plat, "camp": c, "adset": a, "ad": ad, "n": n}
+           for (d, k, v, src, plat, c, a, ad), n in sorted(agg.items())]
+    print(f"  eventos quiz: {len(sess_info)} sessão(ões), {len(first)} etapa(s) únicas"
+          f"; {ignored} evento(s) fora do funil ignorados", file=sys.stderr)
+    if sem_id:
+        print(f"::warning::{len(sem_id)} sessão(ões) de mídia paga do quiz sem campanha identificada "
+              f"(UTM sem ID do Meta correspondente).", file=sys.stderr)
+    return out
+
+
+def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False, event_rows=None):
     sales = build_sales(sales_rows)
 
     mheader = meta_rows[0] if meta_rows else []
@@ -517,11 +608,16 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
             leads.append({"d": m["d"], "src": "meta", "plat": "ig", "camp": m["camp"],
                           "adset": m["adset"], "ad": m["ad"], "prof": "Meta Ads", "bucket": "Meta Ads",
                           "q": 0, "utm": 1, "nm": "—", "em": "—", "ph": "—"})
+    events = build_quiz_events(event_rows, id_names) if event_rows else None
+    if not events:          # aba vazia/sem colunas -> fallback nas conversões FSC do Meta
+        events = None
     sales = [x for x in sales if x["src"] == "org" or campaign_allowed(x["camp"])]
     leads = [x for x in leads if x["src"] == "org" or campaign_allowed(x["camp"])]
+    if events is not None:
+        events = [x for x in events if x["src"] == "org" or campaign_allowed(x["camp"])]
     leads_lp_total = 0
 
-    unify_names(meta, leads, sales, ad_links)
+    unify_names(meta, leads + (events or []), sales, ad_links)
 
     dates = sorted({d for d in (
         [l["d"] for l in leads if l["d"]] + [m["d"] for m in meta if m["d"]] + [s["d"] for s in sales if s["d"]]
@@ -538,6 +634,8 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
             # etapas do quiz (rótulos, na ordem) + se as colunas existem na Página 1
             "quiz_steps": [lbl for _, lbl in QUIZ_STEPS],
             "quiz_cols": sum(1 for i in quiz_cols if i is not None),
+            # fonte do funil do quiz: "eventos" (aba Eventos do quiz) ou "fsc" (conversões do Meta)
+            "quiz_src": "eventos" if events is not None else "fsc",
             # config da aba Relatório (lida pelo front)
             "sample_min_spend": SAMPLE_MIN_SPEND,
             "sample_min_mqls": SAMPLE_MIN_MQLS,
@@ -553,6 +651,8 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False):
         "leads": leads,
         "meta": meta,
         "sales": sales,
+        # Eventos do quiz agregados (só quando a aba existe); sem session_id.
+        "quiz_events": events or [],
         # Anúncio -> permalink do criativo (aba Relatório).
         "ad_links": ad_links,
         # Insights de Tráfego (texto pré-escrito, lido de relatorios.json). Preenchido
@@ -629,20 +729,26 @@ def find_tab(tabs: dict, name: str):
     return next((gid for n, gid in tabs.items() if norm(n) == want), None)
 
 
-def load_data(meta_file=None, sales_file=None, leads_quiz_file=None):
+def load_data(meta_file=None, sales_file=None, leads_quiz_file=None, events_file=None):
     """Lê as abas (ou CSVs locais) e devolve o dict de dados do process().
     Leads: 1º a planilha "Leads do quiz" (só linhas com UTM); se não der para ler,
     a aba "Leads Quiz" da planilha do dashboard; senão a coluna Leads do Meta."""
-    local = bool(meta_file or sales_file or leads_quiz_file)
+    local = bool(meta_file or sales_file or leads_quiz_file or events_file)
     tabs = {} if local else list_tabs()
     gid_sales = find_tab(tabs, TAB_SALES) or GID_SALES
     meta_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=GID_META), meta_file)
     sales_rows = load_rows(EXPORT_URL.format(sid=SPREADSHEET_ID, gid=gid_sales), sales_file)
-    quiz_rows, only_utm = None, True
+    quiz_rows, only_utm, event_rows = None, True, None
+    if events_file:
+        event_rows = read_csv_file(events_file)
     if leads_quiz_file:
         quiz_rows = read_csv_file(leads_quiz_file)
     elif not local:
-        gid_leads = find_tab(list_tabs(LEADS_SPREADSHEET_ID), TAB_LEADS) or GID_LEADS
+        leads_tabs = list_tabs(LEADS_SPREADSHEET_ID)
+        gid_events = find_tab(leads_tabs, TAB_EVENTS)
+        if gid_events:
+            event_rows = fetch_csv(EXPORT_URL.format(sid=LEADS_SPREADSHEET_ID, gid=gid_events)) or None
+        gid_leads = find_tab(leads_tabs, TAB_LEADS) or GID_LEADS
         quiz_rows = fetch_csv(EXPORT_URL.format(sid=LEADS_SPREADSHEET_ID, gid=gid_leads)) or None
         if quiz_rows is None:
             gid_quiz = find_tab(tabs, TAB_LEADS_QUIZ)
@@ -651,7 +757,7 @@ def load_data(meta_file=None, sales_file=None, leads_quiz_file=None):
             else:
                 print("::warning::planilha de leads do quiz não lida: leads vêm da coluna Leads do Meta.",
                       file=sys.stderr)
-    return process(meta_rows, sales_rows, quiz_rows, only_utm)
+    return process(meta_rows, sales_rows, quiz_rows, only_utm, event_rows)
 
 
 def main():
@@ -659,11 +765,12 @@ def main():
     ap.add_argument("--meta-file", help="CSV local da aba Leads (Meta Ads / Adveronix)")
     ap.add_argument("--sales-file", help="CSV local da aba Compradores")
     ap.add_argument("--leads-quiz-file", help="CSV local da planilha Leads do quiz")
+    ap.add_argument("--events-file", help="CSV local da aba Eventos do quiz")
     ap.add_argument("--template", default="build/template.html")
     ap.add_argument("--out", default="dist/index.html")
     args = ap.parse_args()
 
-    data = load_data(args.meta_file, args.sales_file, args.leads_quiz_file)
+    data = load_data(args.meta_file, args.sales_file, args.leads_quiz_file, args.events_file)
 
     # Insights de Tráfego (texto pré-escrito) — lidos do arquivo versionado ao
     # lado do template. Sem chamada de API no build.

@@ -427,3 +427,10 @@
   table.qz-tbl tr.qz-worst td{background:color-mix(in srgb, var(--red) 12%, transparent)}
   table.qz-tbl tr.qz-worst td.qz-out{color:var(--red); font-weight:700}
   table.qz-tbl tr.qz-ctx td{color:var(--muted)}
+  table.qz-tbl .qz-odd{color:var(--muted); cursor:help}
+  table.qz-tbl .qz-tag{display:inline-block; margin-left:6px; padding:0 6px; border-radius:8px; font-size:10.5px; font-weight:600; line-height:16px; color:var(--muted); background:var(--grid); white-space:nowrap; cursor:help}
+  .qz-warn{display:block; margin-top:4px; color:var(--yellow); font-weight:600}
+  .qz-warn-in{color:var(--yellow); font-weight:600}
+  table.qz-var th.qz-vh{text-align:center; border-bottom:1px solid var(--grid)}
+  table.qz-var td.qz-vs{border-left:1px solid var(--grid); font-weight:600}
+  table.qz-var td.qz-worst-c{color:var(--red); font-weight:700; background:color-mix(in srgb, var(--red) 12%, transparent)}
