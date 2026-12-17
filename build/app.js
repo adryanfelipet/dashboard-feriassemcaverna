@@ -53,7 +53,7 @@ function derive(a){
   return {gasto:g, impr:a.im, clicks:a.cl, pv, chk, leads:a.leads, mqls:a.mqls,
     cpm:a.im?g/a.im*1000:null, ctr:a.im?a.cl/a.im:null, cpc:a.cl?g/a.cl:null,
     cr:a.cl?pv/a.cl:null, cpv:pv?g/pv:null,
-    convlp:pv?a.leads/pv:null, vischk:pv?chk/pv:null,
+    convlp:pv?a.leads/pv:null, vischk:pv?chk/pv:null, cpchk:chk?g/chk:null,
     cpl:a.leads?g/a.leads:null, cpmql:a.mqls?g/a.mqls:null, tx:a.leads?a.mqls/a.leads:null};
 }
 /* --------- FUNIL: MQL → Venda (Vendas/Faturamento já ligados via build.py) ---------
@@ -623,8 +623,9 @@ function renderGeralCore(ids){
     ['Impressões', intf(t.im), [['CPM',brl(dv.cpm)]]],
     ['Cliques', intf(t.cl), [['CTR',pct(dv.ctr)],['CPC',brl(dv.cpc)]]],
     ['Page Views', intf(t.pv), [['CR',pct(dv.cr)],['CPV',brl(dv.cpv)]]],
-    ['Leads', intf(t.leads), [['CPL',brl(dv.cpl)],['ConvLP',pct(dv.convlp)]]],
-    ['Vendas', s.vendas!=null?intf(s.vendas):NA, [['Conv. Lead',s.convlead!=null?pct(s.convlead):NA],['CAC',s.cac!=null?brl(s.cac):NA]], s.vendas==null],
+    // funil direto de vendas: sem etapa Leads (Page Views → Checkout → Vendas)
+    ['Checkout', intf(dv.chk), [['Conv. PV',pct(dv.vischk)],['Custo/Checkout',brl(dv.cpchk)]]],
+    ['Vendas', s.vendas!=null?intf(s.vendas):NA, [['Conv. Checkout',s.vendas!=null&&dv.chk?pct(s.vendas/dv.chk):NA],['CAC',s.cac!=null?brl(s.cac):NA]], s.vendas==null],
     ['Receita', s.receita!=null?brl(s.receita):NA, [['ROAS',s.roasReceita!=null?numf(s.roasReceita):NA],['Ticket',s.tmReceita!=null?brl(s.tmReceita):NA]], s.receita==null, 'hl-fat'],
     ['Faturamento', s.fat!=null?brl(s.fat):NA, [['ROAS',s.roas!=null?numf(s.roas):NA],['Ticket',s.tm!=null?brl(s.tm):NA]], s.fat==null, 'hl-fat'],
   ];
@@ -1085,8 +1086,9 @@ function renderMeta(){
     ['Impressões', intf(t.im), [['CPM',brl(dv.cpm)],['Frequência',NA]]],
     ['Cliques', intf(t.cl), [['CTR',pct(dv.ctr)],['CPC',brl(dv.cpc)]]],
     ['Page Views', intf(t.pv), [['CR',pct(dv.cr)],['CPV',brl(dv.cpv)]]],
-    ['Leads', intf(t.leads), [['CPL',brl(dv.cpl)],['ConvLP',pct(dv.convlp)]]],
-    ['Vendas', s.vendas!=null?intf(s.vendas):NA, [['Conv. Lead',s.convlead!=null?pct(s.convlead):NA],['CAC',s.cac!=null?brl(s.cac):NA]], s.vendas==null],
+    // funil direto de vendas: sem etapa Leads (Page Views → Checkout → Vendas)
+    ['Checkout', intf(dv.chk), [['Conv. PV',pct(dv.vischk)],['Custo/Checkout',brl(dv.cpchk)]]],
+    ['Vendas', s.vendas!=null?intf(s.vendas):NA, [['Conv. Checkout',s.vendas!=null&&dv.chk?pct(s.vendas/dv.chk):NA],['CAC',s.cac!=null?brl(s.cac):NA]], s.vendas==null],
     ['Receita', s.receita!=null?brl(s.receita):NA, [['ROAS',s.roasReceita!=null?numf(s.roasReceita):NA],['Ticket',s.tmReceita!=null?brl(s.tmReceita):NA]], s.receita==null, 'hl-fat'],
     ['Faturamento', s.fat!=null?brl(s.fat):NA, [['ROAS',s.roas!=null?numf(s.roas):NA],['Ticket',s.tm!=null?brl(s.tm):NA]], s.fat==null, 'hl-fat'],
   ];

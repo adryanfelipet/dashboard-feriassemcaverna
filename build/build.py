@@ -547,7 +547,7 @@ def process(meta_rows, sales_rows, leads_quiz_rows=None, only_utm=False, event_r
          "clicks": ["link clicks", "clicks", "cliques"], "leads": ["leads"],
          "pv": ["landing page views", "page views", "pageviews"],
          # Checkouts = "Initiate Checkouts" do Meta (Adveronix).
-         "chk": ["initiate checkout", "adds to cart", "add to cart", "checkouts iniciados", "checkouts"],
+         "chk": ["checkouts initiated", "initiate checkout", "adds to cart", "add to cart", "checkouts iniciados", "checkouts"],
          # Link do criativo (ex. Instagram) — coluna opcional adicionada pelo cliente
          # na aba de mídia. Usada na aba Relatório (Top/Piores anúncios) para linkar
          # o anúncio. Aliases cobrem variações do cabeçalho.
