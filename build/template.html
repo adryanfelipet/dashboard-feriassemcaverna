@@ -65,7 +65,7 @@
     </div>
 
     <div class="page-content">
-      <!-- ===================== PÁGINA 1: VISÃO GERAL DE LEADS ===================== -->
+      <!-- ===================== PÁGINA 1: VISÃO GERAL ===================== -->
       <div class="page active" id="page-geral">
         <h2 class="sec-title">Funil de vendas &amp; evolução diária</h2>
         <div class="grid funnel-grid">
@@ -73,20 +73,15 @@
             <p class="note">Vendas/Faturamento vêm da aba Compradores (só aprovadas), atribuídas à campanha/anúncio pelas UTMs.</p>
           </div>
           <div class="panel">
-            <div class="panel-chart"><h3>Evolução diária</h3><p class="hint">Leads (barras) · Gasto (linha vermelha) · CPL (linha)</p><div class="chart-box"><canvas id="gCombo"></canvas></div></div>
+            <div class="panel-chart"><h3>Evolução diária</h3><p class="hint">Checkouts (barras) · Gasto (linha vermelha) · Custo/Checkout (linha)</p><div class="chart-box"><canvas id="gCombo"></canvas></div></div>
             <div class="tbl-wrap tbl-normal"><table class="dt" id="gDaily"></table></div>
-            <p class="note" style="padding:10px 15px 12px">Considera <b>todos os leads</b> (Meta + orgânico) e o gasto total. Heatmap por coluna (Gasto · Leads · Vendas) · último dia no topo · clique numa data para filtrar (Ctrl = várias). Valores em R$.</p>
+            <p class="note" style="padding:10px 15px 12px">Considera o gasto total e todas as vendas aprovadas. Heatmap por coluna (Gasto · Checkouts · Vendas) · último dia no topo · clique numa data para filtrar (Ctrl = várias). Valores em R$.</p>
           </div>
         </div>
 
         <h2 class="sec-title">KPIs secundários</h2>
         <div class="kpis n2" id="geralKpis2"></div>
 
-        <h2 class="sec-title">Distribuição de leads</h2>
-        <div class="row4">
-          <div class="card"><h3>Leads por origem (utm_source)</h3><p class="hint">Todos os leads no período</p><div class="chart-box chart-sm"><canvas id="gSource"></canvas></div></div>
-          <div class="card"><h3>Leads por plataforma</h3><p class="hint">Instagram / Facebook / Orgânico</p><div class="chart-box chart-sm"><canvas id="gPlat"></canvas></div></div>
-        </div>
       </div>
 
       <!-- ===================== PÁGINA 2: CAPTURA META ADS ===================== -->
@@ -97,9 +92,9 @@
             <p class="note">Page Views = Landing Page Views do Meta Ads. Vendas/Faturamento vêm da aba Compradores, atribuídas pelas UTMs.</p>
           </div>
           <div class="panel">
-            <div class="panel-chart"><h3>Combinação diária</h3><p class="hint">Leads (barras) · Gasto (linha vermelha) · CPL (linha)</p><div class="chart-box"><canvas id="mCombo"></canvas></div></div>
+            <div class="panel-chart"><h3>Combinação diária</h3><p class="hint">Checkouts (barras) · Gasto (linha vermelha) · Custo/Checkout (linha)</p><div class="chart-box"><canvas id="mCombo"></canvas></div></div>
             <div class="tbl-wrap tbl-normal"><table class="dt" id="tDaily"></table></div>
-            <p class="note" style="padding:10px 15px 12px">Fonte: cruzamento Meta‑Ads. Heatmap por coluna (Gasto · Leads · Vendas) · último dia no topo · clique numa data para filtrar (Ctrl = várias). Valores em R$.</p>
+            <p class="note" style="padding:10px 15px 12px">Fonte: cruzamento Meta‑Ads. Heatmap por coluna (Gasto · Checkouts · Vendas) · último dia no topo · clique numa data para filtrar (Ctrl = várias). Valores em R$.</p>
           </div>
         </div>
 
@@ -109,9 +104,9 @@
           <div class="card" id="mIndMidCard"><h3 id="mIndMidTitle">Connect Rate e ConvLP por dia</h3><p class="hint" id="mIndMidHint"></p><div class="chart-box"><canvas id="mIndMid"></canvas></div></div>
         </div>
 
-        <h2 class="sec-title">Anúncios · Leads · CAC</h2>
+        <h2 class="sec-title">Anúncios · Checkouts · CAC</h2>
         <div class="trio">
-          <div class="card"><h3>Leads por anúncio</h3><p class="hint">Top 10 · utm_content</p><div class="chart-box chart-sm"><canvas id="mMqlAd"></canvas></div></div>
+          <div class="card"><h3>Checkouts por anúncio</h3><p class="hint">Top 10 · Checkouts Initiated do Meta</p><div class="chart-box chart-sm"><canvas id="mMqlAd"></canvas></div></div>
           <div class="card" style="padding:0"><div style="padding:14px 15px 4px"><h3>Compilado dos Anúncios</h3><p class="hint" style="margin:0">Menor CAC no topo · vendas atribuídas pelas UTMs da aba Compradores</p></div><div class="tbl-wrap" style="max-height:214px;padding:0 0 10px"><table class="dt" id="mTopCac"></table></div></div>
         </div>
 
@@ -124,9 +119,9 @@
           <div class="tbl-wrap tbl-normal"><table class="dt" id="tCamp"></table></div>
           <div class="pair-chart">
             <div class="pc-head">
-              <div class="pc-title" id="chCampTitle">Custo por Lead (CPL), por campanha, por dia · clique numa linha ou na legenda para filtrar</div>
+              <div class="pc-title" id="chCampTitle">Custo por Checkout, por campanha, por dia · clique numa linha ou na legenda para filtrar</div>
               <div class="pc-metrics" data-chart="camp">
-                <button type="button" class="pc-metric-btn active" data-metric="cpl">CPL</button>
+                <button type="button" class="pc-metric-btn active" data-metric="chk">Custo/Checkout</button>
                 <button type="button" class="pc-metric-btn" data-metric="cac">CAC</button>
               </div>
             </div>
@@ -142,9 +137,9 @@
           <div class="tbl-wrap tbl-normal"><table class="dt" id="tAdset"></table></div>
           <div class="pair-chart">
             <div class="pc-head">
-              <div class="pc-title" id="chAdsetTitle">Custo por Lead (CPL), por conjunto, por dia · clique numa linha ou na legenda para filtrar</div>
+              <div class="pc-title" id="chAdsetTitle">Custo por Checkout, por conjunto, por dia · clique numa linha ou na legenda para filtrar</div>
               <div class="pc-metrics" data-chart="adset">
-                <button type="button" class="pc-metric-btn active" data-metric="cpl">CPL</button>
+                <button type="button" class="pc-metric-btn active" data-metric="chk">Custo/Checkout</button>
                 <button type="button" class="pc-metric-btn" data-metric="cac">CAC</button>
               </div>
             </div>
@@ -160,9 +155,9 @@
           <div class="tbl-wrap tbl-double"><table class="dt" id="tAd"></table></div>
           <div class="pair-chart">
             <div class="pc-head">
-              <div class="pc-title" id="chAdTitle">Custo por Lead (CPL), por anúncio, por dia · clique numa linha ou na legenda para filtrar</div>
+              <div class="pc-title" id="chAdTitle">Custo por Checkout, por anúncio, por dia · clique numa linha ou na legenda para filtrar</div>
               <div class="pc-metrics" data-chart="ad">
-                <button type="button" class="pc-metric-btn active" data-metric="cpl">CPL</button>
+                <button type="button" class="pc-metric-btn active" data-metric="chk">Custo/Checkout</button>
                 <button type="button" class="pc-metric-btn" data-metric="cac">CAC</button>
               </div>
             </div>
@@ -190,13 +185,13 @@
         <!-- ---- Metas & parâmetros (editável) — ajusta cores e amostra ao vivo ---- -->
         <div class="rel-metas card">
           <div class="rel-metas-head">
-            <div><b>Metas &amp; parâmetros da conta</b> <span class="hint">preencha as metas → as tabelas de anúncios coloram CPL/CAC e a classificação de amostra se ajustam na hora (fica salvo neste navegador).</span></div>
+            <div><b>Metas &amp; parâmetros da conta</b> <span class="hint">preencha as metas → as tabelas de anúncios coloram Custo/Checkout e CAC e a classificação de amostra se ajustam na hora (fica salvo neste navegador).</span></div>
             <button class="btn" id="relMetasReset" type="button">Restaurar padrão</button>
           </div>
           <div class="rel-metas-grid">
-            <label class="rel-meta"><span>Meta CPL (R$)</span><input type="number" id="metaCpmql" min="0" step="1" inputmode="decimal" placeholder="não definida"></label>
+            <label class="rel-meta"><span>Meta Custo/Checkout (R$)</span><input type="number" id="metaCpmql" min="0" step="1" inputmode="decimal" placeholder="não definida"></label>
             <label class="rel-meta"><span>Meta CAC (R$)</span><input type="number" id="metaCac" min="0" step="1" inputmode="decimal" placeholder="não definida"></label>
-            <label class="rel-meta"><span>Volume mín. amostral (Leads)</span><input type="number" id="metaVolMin" min="1" step="1"></label>
+            <label class="rel-meta"><span>Volume mín. amostral (Checkouts)</span><input type="number" id="metaVolMin" min="1" step="1"></label>
             <label class="rel-meta"><span>N dias p/ corte</span><input type="number" id="metaNdias" min="1" step="1"></label>
           </div>
           <p class="note" id="relMetasNote"></p>
@@ -209,26 +204,21 @@
             <p class="note">Etapas <b>Agendamentos · Reuniões Realizadas</b> (Tx‑Agend., CPAG, No‑Show, CPRR) exigem lista do comercial — ainda não conectada, aparecem como “-”. Vendas/Faturamento já vêm do vendas atribuídas pelas UTMs da aba Compradores.</p>
           </div>
           <div class="panel">
-            <div class="panel-chart"><h3>Evolução diária</h3><p class="hint">Leads (barras) · Gasto (linha vermelha) · CPL (linha)</p><div class="chart-box"><canvas id="rCombo"></canvas></div></div>
+            <div class="panel-chart"><h3>Evolução diária</h3><p class="hint">Checkouts (barras) · Gasto (linha vermelha) · Custo/Checkout (linha)</p><div class="chart-box"><canvas id="rCombo"></canvas></div></div>
             <div class="tbl-wrap tbl-normal"><table class="dt" id="rDaily"></table></div>
-            <p class="note" style="padding:10px 15px 12px">Considera <b>todos os leads</b> (Meta + orgânico) e o gasto total. Heatmap por coluna (Gasto · Leads · Vendas) · último dia no topo · clique numa data para filtrar (Ctrl = várias). Valores em R$.</p>
+            <p class="note" style="padding:10px 15px 12px">Considera o gasto total e todas as vendas aprovadas. Heatmap por coluna (Gasto · Checkouts · Vendas) · último dia no topo · clique numa data para filtrar (Ctrl = várias). Valores em R$.</p>
           </div>
         </div>
 
         <h2 class="sec-title">KPIs secundários</h2>
         <div class="kpis n2" id="relKpis2"></div>
 
-        <h2 class="sec-title">Distribuição de leads</h2>
-        <div class="row4">
-          <div class="card"><h3>Leads por origem (utm_source)</h3><p class="hint">Todos os leads no período</p><div class="chart-box chart-sm"><canvas id="rSource"></canvas></div></div>
-          <div class="card"><h3>Leads por plataforma</h3><p class="hint">Instagram / Facebook / Orgânico</p><div class="chart-box chart-sm"><canvas id="rPlat"></canvas></div></div>
-        </div>
 
         <!-- ---- blocos novos: Top Ads vs Piores Ads ---- -->
         <h2 class="sec-title">Top Anúncios <span class="pill q" id="relTopCount"></span></h2>
         <div class="card" style="padding:0">
           <div class="tbl-wrap"><table class="dt rel-adt" id="relTop"></table></div>
-          <p class="note" style="padding:10px 15px">Ranqueados pelo resultado mais profundo disponível (Vendas → Leads) com custo saudável e <b>amostra relevante</b>. Anúncios promissores sem amostra suficiente aparecem como <b>Em observação</b>. Link abre o criativo no Instagram em nova aba. Rolagem lateral dentro da tabela.</p>
+          <p class="note" style="padding:10px 15px">Ranqueados pelo resultado mais profundo disponível (Vendas → Checkouts) com custo saudável e <b>amostra relevante</b>. Anúncios promissores sem amostra suficiente aparecem como <b>Em observação</b>. Link abre o criativo no Instagram em nova aba. Rolagem lateral dentro da tabela.</p>
         </div>
 
 

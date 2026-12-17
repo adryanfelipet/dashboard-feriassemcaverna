@@ -29,7 +29,7 @@ const STATE = {
   selDays:new Set(),
   mSelC:new Set(), mSelA:new Set(), mSelAd:new Set(),
   mSearchC:'', mSearchA:'', mSearchD:'',
-  chMetric:{camp:'cpl', adset:'cpl', ad:'cpl'},
+  chMetric:{camp:'chk', adset:'chk', ad:'chk'},
   sort:{}, colw: JSON.parse(localStorage.getItem('dm_colw')||'{}'),
 };
 const taxf = ()=> STATE.tax ? TAX : 1;
@@ -467,22 +467,22 @@ function comboChart(id, d){
   const cLeads=cvar('--chart-leads'), cMqls=cvar('--chart-mqls'), cGasto=cvar('--chart-gasto'), cCpl=cvar('--chart-cpl')||cink(), cCpmql=cvar('--chart-cpmql');
   charts[id]=new Chart(el,{
     data:{labels, datasets:[
-      {type:'bar',label:'Leads',data:d.map(x=>x.leads),backgroundColor:cLeads,yAxisID:'y',borderRadius:3,order:3},
+      {type:'bar',label:'Checkouts',data:d.map(x=>x.chk||0),backgroundColor:cLeads,yAxisID:'y',borderRadius:3,order:3},
       {type:'line',label:'Gasto',data:d.map(x=>+(x.sp*taxf()).toFixed(2)),borderColor:cGasto,backgroundColor:cGasto,yAxisID:'y1',borderWidth:2,pointRadius:2,tension:.25,order:1},
-      {type:'line',label:'CPL',data:d.map(x=>x.leads?+((x.sp*taxf())/x.leads).toFixed(2):null),borderColor:cCpl,backgroundColor:cCpl,yAxisID:'y2',borderWidth:2,pointRadius:2,spanGaps:true,tension:.25,order:0},
+      {type:'line',label:'Custo/Checkout',data:d.map(x=>x.chk?+((x.sp*taxf())/x.chk).toFixed(2):null),borderColor:cCpl,backgroundColor:cCpl,yAxisID:'y2',borderWidth:2,pointRadius:2,spanGaps:true,tension:.25,order:0},
     ]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:cink(),boxWidth:10,usePointStyle:true,font:{size:11}}},
         tooltip:{callbacks:{label:c=>{const v=c.raw; return c.dataset.label+': '+(c.dataset.yAxisID==='y'?intf(v):brl(v));}}}},
       scales:{x:{ticks:{color:mut,font:{size:10}},grid:{display:false}},
-        y:{position:'left',ticks:{color:mut,font:{size:10}},grid:{color:gr},beginAtZero:true,title:{display:true,text:'Leads',color:mut,font:{size:10}}},
+        y:{position:'left',ticks:{color:mut,font:{size:10}},grid:{color:gr},beginAtZero:true,title:{display:true,text:'Checkouts',color:mut,font:{size:10}}},
         y1:{position:'right',ticks:{color:mut,font:{size:10}},grid:{display:false},beginAtZero:true,title:{display:true,text:'Gasto (R$)',color:mut,font:{size:10}}},
-        y2:{position:'right',ticks:{color:mut,font:{size:10}},grid:{display:false},beginAtZero:true,title:{display:true,text:'CPL (R$)',color:mut,font:{size:10}}}}}
+        y2:{position:'right',ticks:{color:mut,font:{size:10}},grid:{display:false},beginAtZero:true,title:{display:true,text:'Custo/Checkout (R$)',color:mut,font:{size:10}}}}}
   });
 }
 function hbar(id, items, valFn, colorFn, top, unit){
   destroy(id); const el=document.getElementById(id); if(!el) return;
-  unit=unit||'leads';
+  unit=unit||'checkouts';
   let arr=items.slice().sort((a,b)=>valFn(b)-valFn(a)); if(top) arr=arr.slice(0,top);
   const mut=cmuted();
   charts[id]=new Chart(el,{type:'bar', plugins:[barLabels],
@@ -500,7 +500,7 @@ function lineChart(id, d){
   const cCpmql=cvar('--chart-cpmql'), cCpl=cvar('--chart-cpl')||cink();
   charts[id]=new Chart(el,{type:'line',
     data:{labels,datasets:[
-      {label:'CPL',data:d.map(x=>x.leads?+((x.sp*taxf())/x.leads).toFixed(2):null),borderColor:cCpl,backgroundColor:cCpl,borderWidth:2,pointRadius:2,spanGaps:true,tension:.25},
+      {label:'Custo/Checkout',data:d.map(x=>x.chk?+((x.sp*taxf())/x.chk).toFixed(2):null),borderColor:cCpl,backgroundColor:cCpl,borderWidth:2,pointRadius:2,spanGaps:true,tension:.25},
     ]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:cink(),boxWidth:10,usePointStyle:true,font:{size:10}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+brl(c.raw)}}},
@@ -524,7 +524,7 @@ function donutQlf(id, mqls, leads){
    (spDay/leadDay/mqlDay/vendaDay) formam a razão; `agg` lê o valor já pronto
    (derive/salesOf) pro card da legenda e pro título do painel. */
 const CHART_METRICS = {
-  cpl:  {label:'CPL',   title:'Custo por Lead (CPL)', unit:'Lead', den:'leadDay', aggVal:a=>derive(a).cpl},
+  chk:  {label:'Custo/Checkout', title:'Custo por Checkout', unit:'Checkout', den:'chkDay', aggVal:a=>derive(a).cpchk},
   cac:  {label:'CAC',   title:'Custo de Aquisição (CAC)', unit:'Venda', den:'vendaDay', aggVal:a=>salesOf(a).cac},
 };
 
@@ -540,14 +540,14 @@ function mqlByDimChart(id, fL, fM, fS, agg, dim, selSet){
   destroy(id); const el=document.getElementById(id); const legEl=document.getElementById(id+'Legend');
   const titleEl=document.getElementById(id+'Title');
   if(!el) return;
-  const metricKey=STATE.chMetric[dim]||'cpl', M=CHART_METRICS[metricKey];
+  const metricKey=STATE.chMetric[dim]||'chk', M=CHART_METRICS[metricKey];
   const dimLabel={'camp':'campanha','adset':'conjunto','ad':'anúncio'}[dim]||dim;
   if(titleEl) titleEl.textContent=`${M.title}, por ${dimLabel}, por dia · clique numa linha ou na legenda para filtrar`;
-  const days=[...new Set([...fL,...fM].filter(r=>r.d).map(r=>r.d))].sort();
+  const days=[...new Set([...fM,...fS].filter(r=>r.d).map(r=>r.d))].sort();
   // ordena por CPMQL (melhor primeiro; sem MQL/gasto fica no fim) — ordem estável p/ cor e legenda,
   // independente da métrica ativa no toggle (evita reordenar/recolorir ao trocar de métrica)
-  const members=[...new Set(fL.map(r=>r[dim]))].filter(k=>!isNoAttrib(k)).sort((a,b)=>{
-    const ca=agg[a]?derive(agg[a]).cpl:null, cb=agg[b]?derive(agg[b]).cpl:null;
+  const members=[...new Set([...fM,...fS].map(r=>r[dim]))].filter(k=>!isNoAttrib(k)).sort((a,b)=>{
+    const ca=agg[a]?derive(agg[a]).cpchk:null, cb=agg[b]?derive(agg[b]).cpchk:null;
     if(ca==null&&cb==null) return 0; if(ca==null) return 1; if(cb==null) return -1; return ca-cb;
   });
   const pal=chartPalette(), mut=cmuted();
@@ -558,12 +558,11 @@ function mqlByDimChart(id, fL, fM, fS, agg, dim, selSet){
   // métrica do gráfico: gasto do dia / (MQLs|Leads|Vendas) do dia, não contagem
   const dsets=plotMembers.map(mv=>{
     const idx=members.indexOf(mv);
-    const spDay={}, leadDay={}, mqlDay={}, vendaDay={};
-    days.forEach(d=>{spDay[d]=0; leadDay[d]=0; mqlDay[d]=0; vendaDay[d]=0;});
-    fM.forEach(r=>{ if(r[dim]===mv && r.d!=null && spDay[r.d]!=null) spDay[r.d]+=r.sp; });
-    fL.forEach(r=>{ if(r[dim]===mv && r.d!=null && leadDay[r.d]!=null){ leadDay[r.d]+=1; mqlDay[r.d]+=r.q; } });
+    const spDay={}, chkDay={}, vendaDay={};
+    days.forEach(d=>{spDay[d]=0; chkDay[d]=0; vendaDay[d]=0;});
+    fM.forEach(r=>{ if(r[dim]===mv && r.d!=null && spDay[r.d]!=null){ spDay[r.d]+=r.sp; chkDay[r.d]+=r.ck||0; } });
     fS.forEach(r=>{ if(r[dim]===mv && r.d!=null && vendaDay[r.d]!=null) vendaDay[r.d]+=r.vendas||0; });
-    const denDay={leadDay,mqlDay,vendaDay}[M.den];
+    const denDay={chkDay,vendaDay}[M.den];
     const data=days.map(d=> denDay[d]>0 ? +((spDay[d]*taxf())/denDay[d]).toFixed(2) : null);
     const col=pal[idx%pal.length];
     return {label:String(mv), data, borderColor:col, backgroundColor:col, borderWidth:2, pointRadius:2, tension:.25, spanGaps:true};
@@ -614,10 +613,6 @@ function renderGeral(){ renderGeralCore(GERAL_IDS); }
 function renderGeralCore(ids){
   const fL=leadsActive(), fM=metaActive(), fS=salesActive();
   const t=totals(fL,fM,fS), dv=derive(t), g=dv.gasto;
-  const leadsAds=fL.filter(l=>l.src==='meta'||l.src==='google');
-  const nAds=leadsAds.length, mqlsAds=leadsAds.reduce((s,r)=>s+r.q,0);
-  const nOrg=fL.filter(l=>l.src==='org').length;
-  const semUtm=fL.filter(l=>!l.utm).length, comUtm=t.leads-semUtm;
   const NA='<span class="na-tag">sem dado</span>';
   const s=salesOf(t);
   const steps=[
@@ -632,47 +627,32 @@ function renderGeralCore(ids){
     ['Faturamento', s.fat!=null?brl(s.fat):NA, [['ROAS',s.roas!=null?numf(s.roas):NA],['Ticket',s.tm!=null?brl(s.tm):NA]], s.fat==null, 'hl-fat'],
   ];
   document.getElementById(ids.funnel).innerHTML=funnelHTML(steps);
-  // ---- Mar05: métricas secundárias mais úteis (não repetem o funil) ----
+  // ---- KPIs secundários (funil direto de vendas: nada de lead) ----
   const dd=daily(fL,fM,fS), nDays=dd.length||1;
   const adAgg=buildAgg(fL,fM,fS,'ad');
   let topAd=null, bestAd=null, nAdsAtivos=0;
   Object.entries(adAgg).forEach(([ad,a])=>{
     if(isNoAttrib(ad)) return;
     if(a.sp>0) nAdsAtivos++;
-    if(topAd==null||a.leads>topAd.m) topAd={ad,m:a.leads};
-    if(a.leads>0){ const cq=(a.sp*taxf())/a.leads; if(bestAd==null||cq<bestAd.v) bestAd={ad,v:cq}; }
+    if(topAd==null||a.chk>topAd.m) topAd={ad,m:a.chk};
+    if(a.chk>0){ const cq=(a.sp*taxf())/a.chk; if(bestAd==null||cq<bestAd.v) bestAd={ad,v:cq}; }
   });
   const nCampAtivas=Object.values(buildAgg(fL,fM,fS,'camp')).filter(a=>a.sp>0).length;
-  const concTop=(t.leads&&topAd)?topAd.m/t.leads:null;
+  const concTop=(t.chk&&topAd)?topAd.m/t.chk:null;
   const adShort=s=>{ s=String(s||'—'); return s.length>22?s.slice(0,21)+'…':s; };
+  const nVend=fS.reduce((a,r)=>a+(r.vendas||0),0), nVendOrg=fS.filter(r=>r.src==='org').reduce((a,r)=>a+(r.vendas||0),0);
   const k2=[
-    {label:'Leads por dia (média)',val:numf(t.leads/nDays),aux:(s.vendas!=null?numf(s.vendas/nDays):'0')+' vendas/dia'},
-    {label:'Melhor CPL (anúncio)',val:bestAd?brl(bestAd.v):'-',aux:bestAd?adShort(bestAd.ad):'—'},
-    {label:'Top anúncio (Leads)',val:topAd?intf(topAd.m):'-',aux:topAd?adShort(topAd.ad):'—'},
-    {label:'Concentração top anúncio',val:pct(concTop),aux:'% dos leads no melhor anúncio'},
+    {label:'Checkouts por dia (média)',val:numf(t.chk/nDays),aux:(s.vendas!=null?numf(s.vendas/nDays):'0')+' vendas/dia'},
+    {label:'Melhor Custo/Checkout (anúncio)',val:bestAd?brl(bestAd.v):'-',aux:bestAd?adShort(bestAd.ad):'—'},
+    {label:'Top anúncio (Checkouts)',val:topAd?intf(topAd.m):'-',aux:topAd?adShort(topAd.ad):'—'},
+    {label:'Concentração top anúncio',val:pct(concTop),aux:'% dos checkouts no melhor anúncio'},
     {label:'Anúncios ativos',val:intf(nAdsAtivos),aux:intf(nCampAtivas)+' campanhas c/ gasto'},
-    {label:'% Eficácia Rastr.',val:pct(t.leads?comUtm/t.leads:null),aux:'Leads c/ UTM / Leads'},
-    {label:'Leads Orgânicos',val:intf(nOrg),aux:'sem fonte paga'},
-    {label:'Proporção Org:Ads',val:nOrg?numf(nAds/nOrg)+':1':(nAds?'∞':'-'),aux:'Ads por orgânico'},
+    {label:'% Vendas rastreadas',val:pct(nVend?(nVend-nVendOrg)/nVend:null),aux:'vendas com UTM de campanha'},
+    {label:'Vendas sem UTM',val:intf(nVendOrg),aux:'orgânico / sem rastreio'},
   ];
   document.getElementById(ids.kpis2).innerHTML=k2.map(kpiCard).join('');
   comboChart(ids.combo, daily(fL,fM,fS));
-  // por origem
-  const srcName={meta:'Meta Ads',google:'Google Ads',org:'Orgânico',outros:'Outros'};
-  const bySrc={}; fL.forEach(l=>{const k=srcName[l.src]||l.src; bySrc[k]=(bySrc[k]||0)+1;});
-  hbar(ids.source, Object.entries(bySrc).map(([label,leads])=>({label,leads})), x=>x.leads, ()=>cvar('--chart-leads'));
-  // por especialidade (verde = leads médicos, cinza = não-médicos; "Sem resposta" sempre por último)
-  const byB={}; fL.forEach(l=>{byB[l.bucket]=byB[l.bucket]||{label:l.bucket,leads:0,q:l.q}; byB[l.bucket].leads++;});
-  const bArr=Object.values(byB).sort((a,b)=>(a.label==='Sem resposta')-(b.label==='Sem resposta')||b.leads-a.leads);
-  hbar(ids.bucket, bArr, x=>x.leads, x=>x.q?cvar('--bar-q'):cvar('--bar-noq'));
-  // por plataforma
-  const platName={ig:'Instagram',fb:'Facebook','—':'Orgânico/—'};
-  const byP={}; fL.forEach(l=>{const k=platName[l.plat]||l.plat; byP[k]=(byP[k]||0)+1;});
-  hbar(ids.plat, Object.entries(byP).map(([label,leads])=>({label,leads})), x=>x.leads, ()=>cvar('--chart-leads'));
-  // por profissao (top 10)
-  const byPr={}; fL.forEach(l=>{byPr[l.prof]=(byPr[l.prof]||0)+1;});
-  hbar(ids.prof, Object.entries(byPr).map(([label,leads])=>({label,leads})), x=>x.leads, ()=>cvar('--chart-mqls'), 10);
-  // tabela diaria (todos os leads), ultimo dia no topo + heatmap
+  // tabela diaria, ultimo dia no topo + heatmap
   const dl=daily(fL,fM,fS).slice().reverse();
   renderTable({id:ids.daily, cols:DAILY_COLS, center:true, fit:true,
     rows:dl.map(x=>{const d=derive(x); return {k:x.d, cells:dailyCells(x,d)};}),
@@ -744,7 +724,7 @@ function adStructMap(fM,fL){
 }
 /* amostra relevante para JULGAR o anúncio (senão: "Em observação"). O limiar de
    MQLs vem do painel de metas (volume mínimo amostral), editável ao vivo. */
-function adSampleOk(a){ return a.sp>=SAMPLE_MIN_SPEND && a.leads>=METAS.volMin; }
+function adSampleOk(a){ return a.sp>=SAMPLE_MIN_SPEND && (a.chk||0)>=METAS.volMin; }
 /* qualidade pelo resultado MAIS PROFUNDO disponível (venda>reunião>agendamento>MQL>lead):
    tier alto = etapa mais profunda; dentro do tier, mais volume e menor custo = melhor. */
 function adQuality(a){
@@ -752,7 +732,7 @@ function adQuality(a){
   if(s.vendas!=null)        return {tier:4, vol:s.vendas,       cost:s.cac==null?Infinity:s.cac};
   if(s.reunioes!=null)      return {tier:3, vol:s.reunioes,     cost:s.cprr==null?Infinity:s.cprr};
   if(s.agendamentos!=null)  return {tier:2, vol:s.agendamentos, cost:s.cpag==null?Infinity:s.cpag};
-  return                           {tier:0, vol:a.leads,        cost:d.cpl==null?Infinity:d.cpl};
+  return                           {tier:0, vol:a.chk||0,       cost:d.cpchk==null?Infinity:d.cpchk};
 }
 function cmpBest(a,b){ const qa=adQuality(a), qb=adQuality(b);   // <0 => a antes (melhor)
   if(qa.tier!==qb.tier) return qb.tier-qa.tier;
@@ -767,18 +747,18 @@ const AD_COLS=[
   {k:'ad',label:'Anúncio',dim:true,stk:'l1'},{k:'status',label:'Status',dim:true,stk:'l2'},
   {k:'camp',label:'Campanha',dim:true},{k:'adset',label:'Conjunto',dim:true},
   {k:'gasto',label:'Gasto'},{k:'im',label:'Impr.'},{k:'cpm',label:'CPM'},{k:'ctr',label:'CTR'},
-  {k:'leads',label:'Leads'},{k:'cpl',label:'CPL'},
-  {k:'convlead',label:'Conv. Lead'},{k:'vendas',label:'Vendas'},{k:'cac',label:'CAC'},{k:'fat',label:'Faturamento'},{k:'roas',label:'ROAS'},
+  {k:'chk',label:'Checkouts'},{k:'cpchk',label:'Custo/Checkout'},
+  {k:'convchk',label:'Conv. Checkout'},{k:'vendas',label:'Vendas'},{k:'cac',label:'CAC'},{k:'fat',label:'Faturamento'},{k:'roas',label:'ROAS'},
   {k:'link',label:'Link',dim:true,stk:'r'},
 ];
 function adRowCells(ad,a,struct){
   const d=derive(a), s=salesOf(a);
   return {ad, camp:struct.camp, adset:struct.adset,
     gasto:d.gasto, im:a.im, cpm:d.cpm, ctr:d.ctr,
-    leads:a.leads, cpl:d.cpl,
-    convlead:s.convlead, vendas:s.vendas, cac:s.cac, fat:s.fat, roas:s.roas,
+    chk:d.chk, cpchk:d.cpchk,
+    convchk:convChk(s,d), vendas:s.vendas, cac:s.cac, fat:s.fat, roas:s.roas,
     link:adLinkCell(ad),
-    _cpmql:d.cpl, _cac:s.cac, status:null};   // valores crus p/ colorir vs meta
+    _cpmql:d.cpchk, _cac:s.cac, status:null};   // valores crus p/ colorir vs meta
 }
 /* Recomendação do anúncio (Escalar/Manter/Observar/Cortar) vs as metas do painel.
    Meta principal = CAC, mas CAC bom NÃO escala sozinho: só "Escalar" com faturamento
@@ -795,7 +775,7 @@ function adRecommendation(a){
     if(cacC==='mc-yellow') return 'manter';
     return (s.fat!=null && s.fat>0) ? 'escalar' : 'manter';
   }
-  const cpC=metaColorClass(d.cpl,METAS.cpmql);
+  const cpC=metaColorClass(d.cpchk,METAS.cpmql);
   if(cpC==='mc-red') return 'cortar';
   if(cpC==='mc-green') return 'manter';
   return 'observar';
@@ -809,8 +789,8 @@ function relRenderAdTable(id,list){
     {key:'camp',label:'Campanha',type:'dim',big:true},{key:'adset',label:'Conjunto',type:'dim',big:true},
     {key:'gasto',label:'Gasto',type:'brl'},{key:'im',label:'Impr.',type:'int'},
     {key:'cpm',label:'CPM',type:'brl'},{key:'ctr',label:'CTR',type:'pct'},
-    {key:'leads',label:'Leads',type:'int'},{key:'cpl',label:'CPL',type:'brl'},
-    {key:'convlead',label:'Conv. Lead',type:'pct'},
+    {key:'chk',label:'Checkouts',type:'int'},{key:'cpchk',label:'Custo/Checkout',type:'brl'},
+    {key:'convchk',label:'Conv. Checkout',type:'pct'},
     {key:'vendas',label:'Vendas',type:'int'},
     {key:'cac',label:'CAC',type:'brl'},
     {key:'fat',label:'Faturamento',type:'brl'},
@@ -834,7 +814,7 @@ function relRenderAdTable(id,list){
           if(ci>=tds.length) return;
           const td=tds[ci];
           if(c.key==='status') td.innerHTML=statusChip(item._rec);
-          if(c.key==='cpl'){ const mc=metaColorClass(item._cpmql,METAS.cpmql); if(mc) td.classList.add(mc); }
+          if(c.key==='cpchk'){ const mc=metaColorClass(item._cpmql,METAS.cpmql); if(mc) td.classList.add(mc); }
           if(c.key==='cac'){ const mc=metaColorClass(item._cac,METAS.cac); if(mc) td.classList.add(mc); }
         });
       });
@@ -957,9 +937,9 @@ function renderMetasNote(){
   const cpmql=METAS.cpmql==null?'<b>não definida</b>':('<b>'+brl(METAS.cpmql)+'</b>');
   const cac=METAS.cac==null?'<b>não definida</b>':('<b>'+brl(METAS.cac)+'</b>');
   const semMeta=(METAS.cpmql==null||METAS.cac==null);
-  el.innerHTML=`Referência ativa — Meta CPL: ${cpmql} · Meta CAC: ${cac} · Amostra mínima: <b>${intf(METAS.volMin)} leads</b> · Corte após <b>${intf(METAS.nDias)} dias</b> acima do teto. `
-    +(semMeta?'Preencha as metas para colorir CPL/CAC nas tabelas de anúncio.':'')
-    +' Código de cor (CPL/CAC): <span class="mc-lg mc-green">verde ≤ meta</span> <span class="mc-lg mc-yellow">amarelo até +30%</span> <span class="mc-lg mc-red">vermelho acima</span>.';
+  el.innerHTML=`Referência ativa — Meta Custo/Checkout: ${cpmql} · Meta CAC: ${cac} · Amostra mínima: <b>${intf(METAS.volMin)} checkouts</b> · Corte após <b>${intf(METAS.nDias)} dias</b> acima do teto. `
+    +(semMeta?'Preencha as metas para colorir Custo/Checkout e CAC nas tabelas de anúncio.':'')
+    +' Código de cor (Custo/Checkout · CAC): <span class="mc-lg mc-green">verde ≤ meta</span> <span class="mc-lg mc-yellow">amarelo até +30%</span> <span class="mc-lg mc-red">vermelho acima</span>.';
 }
 function syncMetasInputs(){
   const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value=(v==null?'':v); };
@@ -1026,13 +1006,13 @@ function renderIndicadores(fL,fM,fS){
   const hasLP=d.some(x=>x.pv>0), hasMql=d.some(x=>x.mqls>0);
   const mid=document.getElementById('mIndMidTitle'), hint=document.getElementById('mIndMidHint');
   if(hasLP){
-    mid.textContent='Connect Rate e ConvLP por dia'; hint.textContent='CR = Page Views/Cliques · ConvLP = Leads/Page Views';
+    mid.textContent='Connect Rate e Conv. PV por dia'; hint.textContent='CR = Page Views/Cliques · Conv. PV = Checkouts/Page Views';
     indChart('mIndMid', labels, [
       {label:'CR',data:d.map(x=>rate(x.pv,x.cl)),color:pal[1],axis:'y',fmt:fPct},
-      {label:'ConvLP',data:d.map(x=>rate(x.leads,x.pv)),color:pal[3],axis:'y',fmt:fPct}]);
+      {label:'Conv. PV',data:d.map(x=>rate(x.chk,x.pv)),color:pal[3],axis:'y',fmt:fPct}]);
   } else {
-    mid.textContent='ConvForm por dia'; hint.textContent='ConvForm = Leads/Cliques (sem Page Views)';
-    indChart('mIndMid', labels, [{label:'ConvForm',data:d.map(x=>rate(x.leads,x.cl)),color:pal[3],axis:'y',fmt:fPct}]);
+    mid.textContent='Checkout por clique, por dia'; hint.textContent='Checkouts/Cliques (sem Page Views)';
+    indChart('mIndMid', labels, [{label:'Checkout/Clique',data:d.map(x=>rate(x.chk,x.cl)),color:pal[3],axis:'y',fmt:fPct}]);
   }
   const tx=document.getElementById('mIndTxCard'); if(tx) tx.style.display=hasMql?'':'none';
   if(hasMql) indChart('mIndTx', labels, [{label:'Tx‑MQL',data:d.map(x=>rate(x.mqls,x.leads)),color:pal[2],axis:'y',fmt:fPct}]);
@@ -1094,9 +1074,9 @@ function renderMeta(){
 
   comboChart('mCombo', daily(fL,fM,fS));
   renderIndicadores(fL,fM,fS);
-  // Mar02: barras de MQLs por anúncio (não leads)
-  const leadByAd={}; fL.forEach(l=>{ if(!isNoAttrib(l.ad)) leadByAd[l.ad]=(leadByAd[l.ad]||0)+1; });
-  hbar('mMqlAd', Object.entries(leadByAd).map(([label,leads])=>({label,leads})), x=>x.leads, ()=>cvar('--chart-leads'), 10, 'Leads');
+  // checkouts por anúncio (Checkouts Initiated do Meta)
+  const chkByAd={}; fM.forEach(m=>{ if(!isNoAttrib(m.ad)&&m.ck) chkByAd[m.ad]=(chkByAd[m.ad]||0)+m.ck; });
+  hbar('mMqlAd', Object.entries(chkByAd).map(([label,n])=>({label,n})), x=>x.n, ()=>cvar('--chart-leads'), 10, 'checkouts');
   // Mar02: donut de taxa de qualificação (verde = MQL, vermelho = desqualificado)
   // Compilado dos Anúncios (CAC/Fat/ROAS "-" até conectar compradores; ordena por CPMQL como proxy)
   const adAggM=buildAgg(fL,fM,fS,'ad');
