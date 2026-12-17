@@ -38,6 +38,7 @@ Conversões personalizadas `FSC | QuizStart`, `FSC | QuizStep_1..9`, `FSC | Quiz
 
 ### Funil de vendas (17/12/2026)
 Funis da Visão Geral/Relatório e da aba Meta Ads **sem etapa Leads**: Gasto → Impressões → Cliques → Page Views → **Checkout** (coluna `Checkouts Initiated` do Adveronix; Conv. PV e Custo/Checkout = `derive().cpchk`) → Vendas (Conv. Checkout, CAC) → Receita → Faturamento.
+Tabelas diária (Visão Geral/Relatório/Meta) e Campanha/Conjunto/Anúncio + "Top CAC": colunas de lead trocadas por `Conv. PV · Checkouts · Custo/Checkout · Conv. Checkout` (`convChk()`). Ainda com Leads/CPL: gráficos combinados, "Leads por anúncio" e Top/Piores da aba Relatório (metas/amostra baseadas em lead).
 
 ### Leads
 Vêm da coluna `Leads` da aba de Meta Ads (não há lista de pessoas). `process()`

@@ -64,6 +64,8 @@ function derive(a){
    buildAgg/daily/totals junto com fL/fM, acendendo funil, cards, colunas das
    tabelas e Top/Piores anúncios. Agendamentos/Reuniões Realizadas não têm fonte
    neste cliente — ficam null -> "-" até existir lista do comercial. */
+/* conversão Checkout → Venda (null sem venda ou sem checkout) */
+const convChk=(s,d)=>(s.vendas!=null&&d.chk)?s.vendas/d.chk:null;
 function salesOf(a){
   const g=(a?a.sp:0)*taxf();
   const mqls=(a&&a.mqls)||0;
@@ -985,19 +987,15 @@ function renderRelatorio(){
 const DAILY_COLS=[
   {key:'date',label:'Data',type:'date'},{key:'wd',label:'Dia',type:'dim',w:70},
   {key:'gasto',label:'Gasto',type:'brl',heat:'gasto'},{key:'cpm',label:'CPM',type:'brl'},
-  {key:'ctr',label:'CTR',type:'pct'},{key:'cr',label:'CR',type:'pct'},{key:'convlp',label:'ConvLP',type:'pct'},
-  {key:'leads',label:'Leads',type:'int',heat:'leads'},{key:'cpl',label:'CPL',type:'brl',heat:'cpl',heatInv:true},
-  
-  {key:'chk',label:'Checkouts',type:'int'},{key:'vischk',label:'VisCHK',type:'pct'},
-  {key:'convlead',label:'Conv. Lead',type:'pct'},{key:'vendas',label:'Vendas',type:'int',heat:'vendas'},{key:'cac',label:'CAC',type:'brl',heat:'cac',heatInv:true},
+  {key:'ctr',label:'CTR',type:'pct'},{key:'cr',label:'CR',type:'pct'},
+  {key:'vischk',label:'Conv. PV',type:'pct'},{key:'chk',label:'Checkouts',type:'int',heat:'leads'},{key:'cpchk',label:'Custo/Checkout',type:'brl',heat:'cpl',heatInv:true},
+  {key:'convchk',label:'Conv. Checkout',type:'pct'},{key:'vendas',label:'Vendas',type:'int',heat:'vendas'},{key:'cac',label:'CAC',type:'brl',heat:'cac',heatInv:true},
   {key:'fat',label:'Fat.',type:'brl'},{key:'receita',label:'Receita',type:'brl'},{key:'roas',label:'ROAS',type:'num',heat:'roas'},
 ];
 function dailyCells(x,d,isTotal){
   const s=salesOf(x);
   return {date:isTotal?null:x.d, wd:isTotal?'':weekday(x.d), gasto:d.gasto, cpm:d.cpm, ctr:d.ctr, cr:d.cr, convlp:d.convlp,
-    chk:d.chk, vischk:d.vischk,
-    leads:x.leads, cpl:d.cpl,
-    convlead:s.convlead, vendas:s.vendas, cac:s.cac, fat:s.fat, receita:s.receita, roas:s.roas};
+    chk:d.chk, vischk:d.vischk, cpchk:d.cpchk, convchk:convChk(s,d), vendas:s.vendas, cac:s.cac, fat:s.fat, receita:s.receita, roas:s.roas};
 }
 
 /* Indicadores por dia (aba mídia paga): linhas diárias, até 2 eixos.
@@ -1103,15 +1101,15 @@ function renderMeta(){
   // Compilado dos Anúncios (CAC/Fat/ROAS "-" até conectar compradores; ordena por CPMQL como proxy)
   const adAggM=buildAgg(fL,fM,fS,'ad');
   const topCacRows=Object.entries(adAggM).filter(([ad])=>!isNoAttrib(ad)).map(([ad,a])=>{const d=derive(a),s=salesOf(a);
-    return {k:ad, cells:{dim:ad,leads:a.leads,cpl:d.cpl,vendas:s.vendas,cac:s.cac,fat:s.fat,roas:s.roas},
-      _ord:(s.cac!=null?s.cac:(d.cpl!=null?d.cpl:Infinity))};})
+    return {k:ad, cells:{dim:ad,chk:d.chk,cpchk:d.cpchk,vendas:s.vendas,cac:s.cac,fat:s.fat,roas:s.roas},
+      _ord:(s.cac!=null?s.cac:(d.cpchk!=null?d.cpchk:Infinity))};})
     .sort((a,b)=>a._ord-b._ord).slice(0,10);
   // sem fit: 7 colunas não cabem legíveis dividindo 1/3 da página (.trio) —
   // largura automática por coluna + scroll horizontal dentro do próprio card
   // (mesmo padrão das tabelas hierárquicas), em vez de espremer tudo.
   renderTable({id:'mTopCac', center:true,
-    cols:[{key:'dim',label:'Anúncios',type:'dim',big:true},{key:'leads',label:'Leads',type:'int'},
-      {key:'cpl',label:'CPL',type:'brl'},{key:'vendas',label:'Vendas',type:'int'},
+    cols:[{key:'dim',label:'Anúncios',type:'dim',big:true},{key:'chk',label:'Checkouts',type:'int'},
+      {key:'cpchk',label:'Custo/Checkout',type:'brl'},{key:'vendas',label:'Vendas',type:'int'},
       {key:'cac',label:'CAC',type:'brl'},{key:'fat',label:'Fat.',type:'brl'},{key:'roas',label:'ROAS',type:'num'}],
     rows:topCacRows});
 
@@ -1131,19 +1129,18 @@ function renderMeta(){
   const hcols=[
     {key:'dim',label:'',type:'dim',big:true,band:'l'},{key:'gasto',label:'Gasto',type:'brl',band:'l',heat:'gasto'},
     {key:'cpm',label:'CPM',type:'brl'},
-    {key:'ctr',label:'CTR',type:'pct'},{key:'cr',label:'CR',type:'pct'},{key:'convlp',label:'ConvLP',type:'pct'},
-    {key:'leads',label:'Leads',type:'int'},{key:'cpl',label:'CPL',type:'brl',heat:'cpl',heatInv:true},
-    
-    {key:'convlead',label:'Conv. Lead',type:'pct'},{key:'vendas',label:'Vendas',type:'int'},{key:'cac',label:'CAC',type:'brl',heat:'cac',heatInv:true},
+    {key:'ctr',label:'CTR',type:'pct'},{key:'cr',label:'CR',type:'pct'},
+    {key:'vischk',label:'Conv. PV',type:'pct'},{key:'chk',label:'Checkouts',type:'int',heat:'leads'},{key:'cpchk',label:'Custo/Checkout',type:'brl',heat:'cpl',heatInv:true},
+    {key:'convchk',label:'Conv. Checkout',type:'pct'},{key:'vendas',label:'Vendas',type:'int'},{key:'cac',label:'CAC',type:'brl',heat:'cac',heatInv:true},
     {key:'fat',label:'Fat.',type:'brl'},{key:'receita',label:'Receita',type:'brl'},{key:'roas',label:'ROAS',type:'num',heat:'roas'},
   ];
   function hierRows(map,search){ return Object.entries(map)
     .filter(([k])=>!isNoAttrib(k)&&(!search||norm(k).includes(norm(search))))
     .map(([k,a])=>{const d=derive(a),s=salesOf(a);
-    return {k, cells:{dim:k,gasto:d.gasto,cpm:d.cpm,ctr:d.ctr,cr:d.cr,convlp:d.convlp,leads:a.leads,cpl:d.cpl,
-      convlead:s.convlead,vendas:s.vendas,cac:s.cac,fat:s.fat,receita:s.receita,roas:s.roas}};}); }
-  function totRowOf(tt){const d=derive(tt),s=salesOf(tt);return{dim:null,gasto:d.gasto,cpm:d.cpm,ctr:d.ctr,cr:d.cr,convlp:d.convlp,leads:tt.leads,cpl:d.cpl,
-    convlead:s.convlead,vendas:s.vendas,cac:s.cac,fat:s.fat,receita:s.receita,roas:s.roas};}
+    return {k, cells:{dim:k,gasto:d.gasto,cpm:d.cpm,ctr:d.ctr,cr:d.cr,vischk:d.vischk,chk:d.chk,cpchk:d.cpchk,
+      convchk:convChk(s,d),vendas:s.vendas,cac:s.cac,fat:s.fat,receita:s.receita,roas:s.roas}};}); }
+  function totRowOf(tt){const d=derive(tt),s=salesOf(tt);return{dim:null,gasto:d.gasto,cpm:d.cpm,ctr:d.ctr,cr:d.cr,vischk:d.vischk,chk:d.chk,cpchk:d.cpchk,
+    convchk:convChk(s,d),vendas:s.vendas,cac:s.cac,fat:s.fat,receita:s.receita,roas:s.roas};}
   const Sc=metaScope('C'), Sa=metaScope('A'), Sd=metaScope('D');
   const aggC=buildAgg(Sc.fL,Sc.fM,Sc.fS,'camp'), aggA=buildAgg(Sa.fL,Sa.fM,Sa.fS,'adset'), aggD=buildAgg(Sd.fL,Sd.fM,Sd.fS,'ad');
   // Tabelas hierárquicas: NÃO usam "fit" — a dimensão (campanha/conjunto/anúncio)
